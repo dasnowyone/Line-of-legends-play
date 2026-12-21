@@ -143,6 +143,7 @@ body.desk #itemrow, body.cine #itemrow, body.mapopen #itemrow, body.charopen #it
 #skillcol .nb .ic { top: 5px; width: 24px; height: 24px; margin-left: -12px; }
 #skillcol .nb .l { font-size: 12px; bottom: 3px; }
 #skillcol .nb:nth-child(odd) { rotate: -1.4deg; }
+#skillcol .nb.inkb { border-style: dashed; } #skillcol .nb.inkb.on { background: var(--ink); color: var(--card); }
 body.desk #skillcol, body.cine #skillcol, body.mapopen #skillcol, body.charopen #skillcol { display: none; }
 body.skedit #skillcol .nb { animation: skwig .3s ease-in-out infinite alternate; }
 body.skedit #skillcol .nb.pick { outline: 3px solid var(--gold); outline-offset: 2px; animation: none; }
@@ -642,6 +643,25 @@ for (const id of ["inkfang_blade", "warden_helm", "warden_plate", "warden_gauntl
   CW("m_cw2", "mage", "Emberwake Staff", 30, 112, "staff", "#7a3a2a", "#f2b134", { mp: 50, base: "cw2" });
   CW("m_cw3", "mage", "Inkstar Staff", 40, 152, "staff", "#1b1b3a", GOLD, { mp: 75, base: "cw3" });
 }
+// ---------- Gear powers (v129): dungeon and weekly bosses drop gear that changes how a skill works ----------
+const POWERS = {
+  whirl_pull: "Whirl pulls nearby enemies in and hits 25% harder", multi_bounce: "Multi-Shot arrows bounce to a second enemy", nova_shards: "Frost Nova also throws 8 ice shards outward",
+  charge_reset: "Charge makes Whirl ready again", leap_trap: "Disengage leaves a Snare Trap where you jumped from", blink_nova: "Blink leaves a Frost Nova behind you",
+  wall_heal: "Shield Wall heals a quarter of your health while it's up", wolf_bite: "Your wolf bites 25% harder and slows what it bites", fire_wide: "Fireball bursts twice as wide and a third harder",
+};
+const PW_SLOTS = { weapon: { warrior: ["whirl_pull", "Maelstrom Blade", "blade"], hunter: ["multi_bounce", "Ricochet Bow", "longbow"], mage: ["nova_shards", "Glacier Staff", "staff"] },
+  feet: { warrior: ["charge_reset", "Stampede Sabatons"], hunter: ["leap_trap", "Pathfinder Boots"], mage: ["blink_nova", "Blinkstep Slippers"] },
+  head: { warrior: ["wall_heal", "Bulwark Helm", "plume"], hunter: ["wolf_bite", "Packmaster's Hood", "hood"], mage: ["fire_wide", "Emberheart Hood", "cone"] } };
+const PW_LVLS = { 14: ["Rootbound", "#3f8a3a"], 19: ["Tidewrought", "#2a9a9a"], 24: ["Deepdelve", "#c8642a"], 29: ["Frostpeak", "#8cc4e8"], 39: ["Stormborn", "#7a5ac8"], 48: ["Unwritten", "#c25a70"], 50: ["Titan's", GOLD] };
+for (const [lv, [adj, col]] of Object.entries(PW_LVLS)) { const l = +lv;
+  for (const [slot, by] of Object.entries(PW_SLOTS)) for (const [c, [power, noun, kind]] of Object.entries(by)) {
+    const base = `pw_${slot}_${l}`, id = c === "warrior" ? base : c[0] + "_" + base;
+    const it = { name: `${adj} ${noun}`, slot, cls: c, lvl: l, power, rare: true, legend: true, base, glow: col };
+    if (slot === "weapon") Object.assign(it, { atk: Math.round((3.4 * l + 6) * 1.08), look: { kind, color: "#1b1b20", glow: col } }, c === "hunter" ? { range: 30 } : c === "mage" ? { mp: Math.round(l * 1.5) } : {});
+    else if (slot === "head") Object.assign(it, { def: Math.round((0.7 * l + 6.5) * 1.05), hp: Math.round((1.3 * l + 8) * 1.05), look: { hat: kind, color: col, plume: "#1b1b20" } });
+    else Object.assign(it, { def: Math.round((0.42 * l + 4) * 1.05), hp: Math.round((0.85 * l + 5.5) * 1.05), look: { color: col } });
+    ITEMS[id] = it;
+  } }
 // ---------- Crafting (Lee): materials, and a craft-only set at the top of every tier ----------
 // Materials sit in their own tab of the bag. Ore can't be bought: it's mined from veins (with a pick, from a set level) or won from enemies
 const MATS = {
@@ -709,6 +729,7 @@ for (const it of Object.values(ITEMS)) if (it.slot && !it.desc)
   it.desc = [it.cls && `${it.cls[0].toUpperCase() + it.cls.slice(1)} only`, it.atk && `+${it.atk} attack`, it.def && `+${it.def} armor`, it.hp && `+${it.hp} health`, it.spd && `${it.spd > 0 ? "+" : ""}${it.spd}% speed`,
     it.mp && `+${it.mp} mana`, it.pow && `+${it.pow}% spell power`, it.range && "longer range",
     it.reach > 0 && "longer reach", it.reach < 0 && "short reach"].filter(Boolean).join(", ");
+for (const it of Object.values(ITEMS)) if (it.power && !it.desc.includes("Power")) it.desc += `. <b>Power:</b> ${POWERS[it.power]}`;
 // Lee: item details lead with the level you need, and only while you're under it. Tiers stay behind the scenes
 const descOf = id => { const it = ITEMS[id]; return (it.lvl > player.level ? `<span class="needlv">Needs level ${it.lvl}</span>${it.desc ? ". " : ""}` : "") + (it.desc || ""); };
 // Prices climb steeply with level so top gear is something to save up for
@@ -881,6 +902,7 @@ mkFoe("thorn_witch", "The Thorn Witch", 15, "human", { boss: true, look: HUM("rg
 // Saltmire Fens, levels 15 to 20
 mkFoe("bog_slime", "Bog Slime", 16, "slime", { fill: "#7a8f4a", speed: 85, r: 20, hpK: 1.3 });
 mkFoe("mire_crab", "Mire Crab", 17, "crab", { fill: "#5f7a4a", speed: 90, r: 22, hpK: 1.4 });
+mkFoe("runner", "Map Runner", 12, "human", { look: HUM("rgba(110,96,70,.94)", "hood", "#5a4a2a", null), speed: 200, r: 15, hpK: 1.2, atkK: 0.3, flee: true });
 mkFoe("leech", "Fen Leech", 18, "eel", { fill: "#6a4a3a", speed: 225, r: 16, hpK: 0.8 });
 mkFoe("bog_hexer", "Bog Hexer", 19, "human", { look: HUM("rgba(86,96,58,.92)", "hood", "#3a4228", "staff", { glow: "#9bd04a" }), ranged: CAST("acid", 260), r: 16, hpK: 0.8 });
 mkFoe("elite_slime", "Grandmother Gloop", 19, "slime", { base: "bog_slime", elite: true, scale: 1.8, fill: "#5f7a3a", speed: 90, r: 34, throws: { range: 330, speed: 260, cd: 2.4, kind: "acid", fan: 3 } });
@@ -956,6 +978,7 @@ WARD("gum_warden", "Gum Warden", 48, HUM("rgba(240,184,196,.94)", "bucket", "#d9
 const ZONE_TWIST = { thorn: ["thicket_runner", "bark_warden"], fens: ["mire_runner", "fen_warden"], canyon: ["dune_runner", "sun_templar"], peaks: ["snow_stalker", "rune_guard"],
   ember: ["cinder_runner", "obsidian_guard"], shard: ["glint_runner", "mirror_knight"], blot: ["blot_sprinter", "inkproof"], reach: ["pink_dasher", "gum_warden"] };
 
+const QX = {}; // places and state for the new kinds of quests (v132)
 const QUESTS = [
   { id: "q1", where: "North of the village, in the Blank Meadow", giver: "quill", title: "Erase the Scribbles", needs: [],
     text: "Dashes are cutting through the Blank Meadow north of the village. Erase eight of them. Careful: they come in packs.",
@@ -1844,6 +1867,34 @@ function buildWorld() {
       QUESTS.push({ id: z.id + (j ? "_f" : "_e"), where: where(pt), giver: g, title: h[0], needs: [], req: () => player.level >= z.lo + 1 + j * 2, text: h[2], goal: { type: "kill", foe: f, n: h[1] },
         reward: { xp: FOES[f].xp * 10, coins: Math.round(foeCoin(z.lo + 1 + j * 2) * 10) }, mark: pt, done: h[3] }); });
   });
+  // New kinds of quests (v132): a chase, an escort, a defense and a choice, one in each of the first four camps
+  const ZQ = id => MAINLAND.find(z => z.id === id), lerp = (z, k) => [Math.round(z.camp[0] + (z.lair[0] - z.camp[0]) * k), Math.round(z.camp[1] + (z.lair[1] - z.camp[1]) * k)];
+  { const z = ZQ("thorn"), at = lerp(z, 0.3), to = lerp(z, 0.72);
+    QX.chase = { at, to, foe: "runner", q: "thorn_x" };
+    QUESTS.push({ id: "thorn_x", giver: "sorrel", title: "Stop That Runner!", where: `Thornwood, ${dirWord(at[0] - z.camp[0], at[1] - z.camp[1])} of Sorrel's Watch`, needs: [], req: () => player.level >= 11,
+      text: "A poacher's runner just grabbed my only map of the wood and bolted. He's fast, and he's heading for the deep thickets. Catch him before he gets there. Ranged shots and Charge help.",
+      goal: { type: "kill", foe: "runner", n: 1 }, mark: at, reward: { xp: 1600, coins: Math.round(foeCoin(13) * 20), item: "greater_potion", qty: 2 },
+      done: "My map! A little muddy, but whole. That runner won't be selling it to anyone now." }); }
+  { const z = ZQ("fens"), at = lerp(z, 0.55);
+    QX.escort = { at, to: [z.camp[0] + 60, z.camp[1] + 120], q: "fens_x", foe: "leech", name: "Little Pell" };
+    QUESTS.push({ id: "fens_x", giver: "ilsa", title: "Lost in the Reeds", where: `Saltmire Fens, ${dirWord(at[0] - z.camp[0], at[1] - z.camp[1])} of the Stilt Village`, needs: [], req: () => player.level >= 16,
+      text: "Little Pell went after frogs this morning and never came back. Find her, then walk her home. Stay close to her: the leeches have noticed she's small.",
+      goal: { type: "collect", thing: "escort", n: 1, label: "Pell brought home" }, mark: at, reward: { xp: 2600, coins: Math.round(foeCoin(17) * 22), gems: 5 },
+      done: "Pell! Look at you, mud to the ears. Thank you, hero. The whole village owes you supper." }); }
+  { const z = ZQ("canyon"), at = lerp(z, 0.32);
+    QX.defend = { at, q: "canyon_x", foes: ["sand_raider", "scorpion", "slinger"] };
+    QUESTS.push({ id: "canyon_x", giver: "gale", title: "Hold the Wagon", where: `Sunscratch Canyon, ${dirWord(at[0] - z.camp[0], at[1] - z.camp[1])} of the canyon camp`, needs: [], req: () => player.level >= 21,
+      text: "My supply wagon threw a wheel out on the trail, and every raider in the canyon can see it. Get out there and keep them off it while my crew fixes the wheel. Three waves, I'd guess. If they wreck it, we start over.",
+      goal: { type: "collect", thing: "defend", n: 1, label: "Wagon defended" }, mark: at, reward: { xp: 4200, coins: Math.round(foeCoin(23) * 25), item: "greater_potion", qty: 3 },
+      done: "Not a scratch on the cargo. Well, a few scratches. You can have your pick of the dried figs." }); }
+  { const z = ZQ("peaks"), at = lerp(z, 0.45);
+    QX.choice = { at, q: "peaks_x" };
+    QUESTS.push({ id: "peaks_x", giver: "brenna", title: "The Yeti Cub", where: `Frostmargin Peaks, ${dirWord(at[0] - z.camp[0], at[1] - z.camp[1])} of the lodge`, needs: [], req: () => player.level >= 26,
+      text: "Something small has been crying out on the slope for two days. My climbers say it's a yeti cub, alone. Go and see. What happens next is up to you.",
+      goal: { type: "collect", thing: "cub", n: 1, label: "Yeti cub found" }, mark: at, reward: { xp: 5000 },
+      choice: [{ label: "Take it home to its mother", done: "You carried it all the way up to the ice caves? Then the big ones won't come down hungry this winter. That's worth more than coin.", reward: { xp: 5000, gems: 15 } },
+        { label: "Bring it to the lodge", done: "Ha! It's already asleep by the stove. The cook's in love. Here, the lodge pays its debts in coin and soup.", reward: { xp: 5000, coins: Math.round(foeCoin(28) * 30), item: "stew", qty: 6 } }],
+      done: "So, what's it going to be?" }); }
 
   // The Proving Grounds take most of the old west sea: a strip of coast stays along the west edge and the north
   { const ws = ZONES.find(z => z.sea && z.x === 0 && z.y === NECK), wr = rects.find(q => q.kind === "sea" && q.x === 0 && q.y === NECK);
@@ -4009,6 +4060,28 @@ const myTalents = () => TALENTS.filter(t => !t.cls || t.cls.includes(cls()));
 // Ranks in talents your class doesn't have go back to you as points
 function pruneTalents() { const ok = new Set(myTalents().map(t => t.id)); for (const k of Object.keys(player.talents || {})) if (!ok.has(k)) delete player.talents[k]; }
 const TALENT_MAX = 5;
+// ---------- Skill choices (v130): every 10 levels pick one of two ways a skill works. Free to change ----------
+const PICKS = {
+  warrior: [[10, ["cleave", "Wide Whirl", "Whirl reaches 40% farther"], ["thirst", "Bloodthirst", "Each enemy Whirl hits heals you 3% health"]],
+    [20, ["bash", "Shield Bash", "Shield Wall knocks back and stuns enemies around you"], ["stand", "Last Stand", "Shield Wall lasts 6 seconds"]],
+    [30, ["after", "Aftershock", "Ground Slam hits again a second later"], ["quake", "Quake", "Ground Slam is 50% wider"]],
+    [40, ["warcry", "War Cry", "Battle Shout stuns enemies around you for 2 seconds"], ["second", "Second Wind", "Battle Shout heals 40% instead of 25%"]],
+    [50, ["eye", "Eye of the Storm", "Bladestorm pulls enemies in and lasts 4 seconds"], ["unstop", "Unstoppable", "Take half damage during Bladestorm"]]],
+  hunter: [[10, ["wide", "Wide Volley", "Multi-Shot fires 7 arrows"], ["pierce", "Piercing Shots", "Multi-Shot arrows go through the first enemy"]],
+    [20, ["twin", "Twin Traps", "Snare Trap drops two traps"], ["spike", "Spiked Trap", "Snare Trap hits for double your attack when it snaps"]],
+    [30, ["cluster", "Cluster Bomb", "Explosive Shot sets off three more small blasts"], ["bang", "Big Bang", "Explosive Shot's blast is 50% wider"]],
+    [40, ["packf", "Pack Fury", "Bestial Fury makes your wolf bite twice as fast"], ["haste", "Hunter's Haste", "Bestial Fury makes you move 25% faster"]],
+    [50, ["longrain", "Storm of Arrows", "Rain of Arrows lasts 6 seconds"], ["focus", "Focused Rain", "Rain of Arrows is half as wide and hits twice as hard"]]],
+  mage: [[10, ["deep", "Deep Freeze", "Frost Nova freezes for 3 seconds"], ["shatter", "Shatter", "Frozen enemies take 30% more damage"]],
+    [20, ["quick", "Quick Cast", "Fireball fires at once and recharges 1 second faster"], ["pyro", "Pyroblast", "Fireball hits 40% harder but recharges 2 seconds slower"]],
+    [30, ["mshield", "Mana Shield", "Ink Barrier absorbs 35% of your health"], ["bburst", "Barrier Burst", "Ink Barrier explodes around you when it ends"]],
+    [40, ["endless", "Endless Surge", "Arcane Surge lasts 9 seconds"], ["clear", "Clear Mind", "Mana keeps refilling after Arcane Surge"]],
+    [50, ["shower", "Meteor Shower", "Meteor brings two more small meteors"], ["swift", "Swift Meteor", "Meteor lands in under a second"]]],
+};
+const myPicks = () => { const st = player.st || (player.st = {}), all = st.picks || (st.picks = {}); return all[cls()] || (all[cls()] = {}); };
+const pk = id => Object.values(myPicks()).includes(id);
+const picksOpen = () => PICKS[cls()].filter(([lv]) => player.level >= lv && !myPicks()[lv]).length;
+const pdelay = [];
 const tr = id => (player.talents && player.talents[id]) || 0;
 function talentPoints() { return Math.floor(player.level / 2) - Object.values(player.talents || {}).reduce((a, b) => a + b, 0); }
 const skillCdMax = () => WHIRL().cd - tr("whirl");
@@ -4128,7 +4201,7 @@ function spawnFoe(m, s, force) {
   }
 }
 function spawnAt(m, s, id, x, y, ok) {
-  const d = FOES[id];
+  const d = m.heroic && m.dungeon && !s.rift ? heroicDef(id) : FOES[id];
   if (!ok && blocked(m, x, y, d.r)) { x = s.x; y = s.y; }
   const f = { type: d.base || id, d, spawner: s, room: s.room, x, y, hx: x, hy: y, ox: x - s.x, oy: y - s.y, shotCd: Math.random() * 2, hp: d.hp, state: "idle", timer: Math.random() * 2,
     tx: x, ty: y, flash: 0, t: Math.random() * 9, facing: 1, kx: 0, ky: 0, aggro: false, enraged: false };
@@ -4153,7 +4226,8 @@ function octoUpdate(f, dt) {
   }
   if (player.dead || player.y > 905) { f.state = "idle"; f.aggro = false; f.enraged = false; f.act = null; return; }
   f.aggro = true;
-  if (!f.enraged && f.hp < d.hp / 2) { f.enraged = true; floater(f.x, f.y - 180, "Enraged!", BLOOD, 26); banner("Inkmaw is furious!", "Faster arms, more needles"); }
+  if (!f.enraged && f.hp < d.hp / 2) { f.enraged = true; floater(f.x, f.y - 180, "Enraged!", BLOOD, 26); banner("Inkmaw is furious!", "Faster arms, more needles, and ink from above"); }
+  p2Tick(f, dt, d, dist, !player.dead);
   const tx = Math.max(600, Math.min(1000, player.x));
   f.x += Math.sign(tx - f.x) * Math.min(Math.abs(tx - f.x), d.speed * dt); f.facing = Math.sign(px) || 1;
   if (f.act) {
@@ -4187,10 +4261,269 @@ function octoUpdate(f, dt) {
     if (pick === "slap2") f.act.next = { kind: "slap", t: 0, wind: 0.6, off: (Math.random() < 0.5 ? -0.35 : 0.35), side: -side };
   } else f.act = { kind: pick, t: 0, wind: 0.7 };
 }
+
+
+// ---------- New kinds of quests (v132): runtime ----------
+// Chase: the runner flees to his thicket; reach it and he gets away (and is back at the start soon). He stumbles every few seconds
+function fleeUpdate(f, dt, d, speed, dist) {
+  const C = QX.chase, to = C ? C.to : [f.hx, f.hy], tx = to[0] - f.x, ty = to[1] - f.y, td = Math.hypot(tx, ty);
+  f.stumbleIn = (f.stumbleIn ?? 3) - dt;
+  if (f.stumbleIn <= 0) { f.stumbleT = 0.8; f.stumbleIn = 3 + Math.random(); floater(f.x, f.y - 70, "Trips!", SOFT, 18); }
+  if (f.stumbleT > 0) { f.stumbleT -= dt; return; }
+  if (td < 70) { // got away
+    map.foes.splice(map.foes.indexOf(f), 1); f.spawner.live--; (f.spawner.back ||= []).push(4);
+    banner("The runner got away!", "He'll be back where you found him in a moment. Try to cut him off"); return; }
+  // run for the thicket, swerving away from you when you're close
+  let vx = tx / td, vy = ty / td; const px = f.x - player.x, py = f.y - player.y;
+  if (dist < 160) { vx += px / dist * 0.8; vy += py / dist * 0.8; const k = Math.hypot(vx, vy); vx /= k; vy /= k; }
+  f.facing = Math.sign(vx) || f.facing; chase(f, vx * speed * dt, vy * speed * dt, d.r, dt);
+}
+let escort = null, wagon = null, qxSpawned = {};
+const qxActive = id => quests[id]?.state === "active";
+function qxClear(x, y) { const W = MAPS.world; for (let t = 0; t < 60; t++) { const a = t * 2.4, r = t * 14, nx = x + Math.cos(a) * r, ny = y + Math.sin(a) * r; if (!blocked(W, nx, ny, 30) && W.riverGap(nx, ny) > 60 && !inCamp(W, nx, ny, 2.2)) return [Math.round(nx), Math.round(ny)]; } return [x, y]; }
+function qxTick(dt) {
+  if (map.id !== "world") return;
+  // chase: put the runner at his start while the quest is active
+  const C = QX.chase; if (C && qxActive(C.q) && !MAPS.world.spawners.some(s => s.questOnly === C.q)) {
+    const [x, y] = qxClear(...C.at); const s = { foe: C.foe, x, y, r: 0, n: 1, fixed: true, questOnly: C.q, timer: 0, live: 0, back: [], respawn: 4 }; MAPS.world.spawners.push(s); spawnFoe(MAPS.world, s, true); }
+  // escort: Pell waits where she's lost, then follows you home; leeches jump out twice on the way
+  const E = QX.escort;
+  if (E && qxActive(E.q)) {
+    if (!escort) { const [x, y] = qxClear(...E.at); escort = { x, y, t: 0, f: 1, found: false, ambush: [0.35, 0.7].map(k => ({ k, done: false })), look: { body: "#c07a9a", hat: ["bandana", "#d0a040"], scale: 0.7 }, name: E.name, say: "", sayT: 0 }; }
+    const o = escort, dx = player.x - o.x, dy = player.y - o.y, dd = Math.hypot(dx, dy); o.t += dt; o.sayT = Math.max(0, o.sayT - dt);
+    const say = t => { o.say = t; o.sayT = 2.5; };
+    if (!o.found) { if (dd < 180) { o.found = true; say("You came for me!"); banner("Found Little Pell", "Walk her back to the Stilt Village. She'll follow you"); o.start = [o.x, o.y]; } }
+    else {
+      if (dd > 900) { o.moving = false; if (o.sayT <= 0) say("Wait for me!"); }
+      else if (dd > 70) { const sp = Math.min(dd - 60, 235 * dt), bx = o.x, by = o.y; move(o, dx / dd * sp, dy / dd * sp, 10); o.f = Math.sign(dx) || o.f; o.moving = true; o.walk = (o.walk || 0) + dt * 9;
+        // stuck behind water or a rock, or left behind: she hurries round and pops up beside you
+        o.stuck = Math.hypot(o.x - bx, o.y - by) < sp * 0.3 ? (o.stuck || 0) + dt : 0;
+        if ((o.stuck > 1.2 || dd > 480) && !blocked(map, player.x - player.facing * 50, player.y + 20, 10)) { fx.push({ kind: "ring", x: o.x, y: o.y, r: 30, life: 0.3, max: 0.3, color: SOFT }); o.x = player.x - player.facing * 50; o.y = player.y + 20; o.stuck = 0; say("Coming!"); } }
+      else o.moving = false;
+      const total = Math.hypot(E.to[0] - o.start[0], E.to[1] - o.start[1]) || 1, gone = 1 - Math.hypot(E.to[0] - o.x, E.to[1] - o.y) / total;
+      for (const a of o.ambush) if (!a.done && gone > a.k) { a.done = true; say("Something's in the water!"); banner("Ambush!", "Keep Pell safe: stay close and fight them off");
+        const s = { foe: E.foe, x: o.x, y: o.y, r: 0, n: 0, live: 0, respawn: 1e9, back: [] };
+        for (let i = 0; i < 4; i++) { const ang = i * 1.6 + Math.random(), f = spawnAt(map, s, E.foe, o.x + Math.cos(ang) * 260, o.y + Math.sin(ang) * 200); aggro(f); } }
+      if (Math.hypot(E.to[0] - o.x, E.to[1] - o.y) < 260) { say("Home!"); questEvent("collect", "escort"); setTimeout(() => { escort = null; }, 1500); o.done = true; }
+    }
+  } else if (escort && !escort.done) escort = null;
+  // defend: the wagon has health; three waves come for it once you're there
+  const D = QX.defend;
+  if (D && qxActive(D.q)) {
+    if (!wagon) { const [x, y] = qxClear(...D.at); wagon = { x, y, hp: 1, max: 1, wave: 0, state: "wait", gap: 0 }; }
+    const W = wagon, near = Math.hypot(player.x - W.x, player.y - W.y);
+    W.hitT = Math.max(0, (W.hitT || 0) - dt);
+    const mine = () => map.foes.filter(f => f.siege === W);
+    if (W.state === "wait" && near < 380 && !player.dead) { W.state = "fight"; W.max = Math.round(400 + 60 * player.level); W.hp = W.max; W.wave = 0; W.gap = 1; banner("Hold the wagon!", "Three waves. Keep them off the wagon"); }
+    if (W.state === "fight") {
+      if (W.hp <= 0) { W.state = "wait"; for (const f of mine()) map.foes.splice(map.foes.indexOf(f), 1); banner("The wagon is wrecked!", "Gale's crew will patch it. Walk back to try again"); W.hp = 1; W.cool = 6; }
+      else if (player.dead || near > 1300) { W.state = "wait"; for (const f of mine()) map.foes.splice(map.foes.indexOf(f), 1); }
+      else if (!mine().length && (W.gap -= dt) <= 0) {
+        if (W.wave >= 3) { W.state = "won"; questEvent("collect", "defend"); banner("The wagon's fixed!", "Gale will want to thank you"); }
+        else { W.wave++; W.gap = 3; banner(`Wave ${W.wave} of 3`, "");
+          const s = { foe: D.foes[0], x: W.x, y: W.y, r: 0, n: 0, live: 0, respawn: 1e9, back: [] };
+          for (let i = 0; i < 3 + W.wave; i++) { const ang = Math.random() * 6.28, id = D.foes[i % D.foes.length], f = spawnAt(map, s, id, W.x + Math.cos(ang) * 520, W.y + Math.sin(ang) * 380); f.siege = W; f.state = "chase"; f.aggro = true; } }
+      }
+    }
+  } else if (wagon && (!D || !qxActive(D.q))) wagon = quests[D.q]?.state === "active" ? wagon : null;
+  // choice: find the cub
+  const K = QX.choice;
+  if (K && qxActive(K.q)) { if (!K.spot) K.spot = qxClear(...K.at); if (Math.hypot(player.x - K.spot[0], player.y - K.spot[1]) < 140) { questEvent("collect", "cub"); banner("You found the yeti cub", "It's cold and hungry. Go back to Brenna and decide what happens next"); } }
+}
+function drawQx(items, inView) {
+  if (map.id !== "world") return;
+  if (escort && inView(escort.x, escort.y, 60)) items.push([escort.y, () => drawFolk(escort)]);
+  if (wagon && inView(wagon.x, wagon.y, 120)) items.push([wagon.y, () => {
+    const W = wagon, x = W.x, y = W.y; shadow(x, y, 60);
+    ctx.fillStyle = W.hitT > 0 ? "#fff" : "#9a6a3a"; ctx.strokeStyle = INK; ctx.lineWidth = 2.5; ctx.fillRect(x - 55, y - 60, 110, 40); ctx.strokeRect(x - 55, y - 60, 110, 40);
+    ctx.fillStyle = "#e8dcc0"; ctx.beginPath(); ctx.moveTo(x - 50, y - 60); ctx.quadraticCurveTo(x, y - 115, x + 50, y - 60); ctx.closePath(); ctx.fill(); ctx.stroke();
+    for (const wx of [-35, 35]) { ctx.fillStyle = "#6a4a2a"; ctx.beginPath(); ctx.arc(x + wx, y - 16, 15, 0, 7); ctx.fill(); ctx.stroke(); }
+    if (W.state === "fight") { const k = Math.max(0, W.hp / W.max); ctx.fillStyle = "rgba(27,27,32,.6)"; ctx.fillRect(x - 50, y - 132, 100, 9); ctx.fillStyle = k > 0.35 ? "#3f8a3a" : BLOOD; ctx.fillRect(x - 50, y - 132, 100 * k, 9); }
+  }]);
+  const K = QX.choice; if (K && qxActive(K.q) && K.spot && inView(K.spot[0], K.spot[1], 60)) items.push([K.spot[1], () => {
+    const x = K.spot[0], y = K.spot[1], b = Math.sin(clock * 3) * 2; shadow(x, y, 18);
+    ctx.fillStyle = "#f4f6f8"; ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(x, y - 18 + b, 16, 18, 0, 0, 7); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.arc(x, y - 42 + b, 11, 0, 7); ctx.fill(); ctx.stroke(); ctx.fillStyle = INK; ctx.beginPath(); ctx.arc(x - 4, y - 44 + b, 1.6, 0, 7); ctx.arc(x + 4, y - 44 + b, 1.6, 0, 7); ctx.fill();
+    ctx.font = `15px ${FONT}`; ctx.textAlign = "center"; ctx.fillText("Yeti Cub", x, y - 62); }]);
+}
+// ---------- Heroic dungeons (v131): at level 50, any dungeon you've cleared can be run again as Heroic ----------
+// Every enemy inside is raised to level 50 and hits harder; the first Heroic clear of each dungeon each week drops a Titan's power piece and 25 gems
+const heroicOk = id => player.level >= MAX_LEVEL && (player.relics || []).includes(id) && DG_FINAL[id];
+const DG_FINAL = { temple: "inkmaw", hollow: "rootheart", wreck: "serpent", mine: "drillmaw", summit: "roc", sky: "wyrm", library: "double", keep: "eraserking" };
+const HDEF = {};
+function heroicDef(id) {
+  if (HDEF[id]) return HDEF[id];
+  const d = FOES[id], L = 50 + (d.boss ? 2 : 0), k = d.lv >= L ? 1 : (20 * L + 45) / (20 * d.lv + 45), ka = d.lv >= L ? 1 : foeAtk(L) / foeAtk(d.lv), kc = foeCoin(L) / foeCoin(Math.min(d.lv, L));
+  return HDEF[id] = { ...d, lv: Math.max(d.lv, L), hp: Math.round(d.hp * k * 1.25), atk: Math.round(d.atk * ka * 1.1), coins: d.coins.map(c => Math.round(c * kc)), heroic: true, name: d.name };
+}
+// asked on the game clock (not a browser timer), so it waits politely behind any menu or cutscene
+let heroicPend = null;
+function heroicTick(dt) { if (heroicPend && (heroicPend.t -= dt) <= 0) { const h = heroicPend; heroicPend = null; heroicAsk(h.id, h.n); } }
+function heroicAsk(id, n = 0) {
+  if (!heroicOk(id) || map.id !== id || MAPS[id].heroic) return;
+  if (!panel.hidden || cine) { if (n < 8) heroicPend = { id, n: n + 1, t: 1.5 }; return; }
+  const wk = (player.st.heroicWk || {})[id] === weekNo();
+  openPanel(`<h2>Heroic ${MAPS[id].name || "dungeon"}?</h2><p>You've cleared this dungeon. Heroic raises every enemy inside to level 50, and they hit harder.</p>
+    <p class="reward">${wk ? "You've had this week's Heroic reward here. You can still run it for coins and a 1 in 4 chance of a power piece." : "This week's first Heroic clear here: a Titan's power piece and 25 gems."}</p>
+    <div class="row"><button type="button" data-act="normal">Normal</button><button type="button" data-act="heroic">Heroic</button></div>`,
+    { normal: () => closePanel(), heroic: () => { const T = MAPS[id]; T.heroic = true; resetDungeon(id); player.x = T.IN[0]; player.y = T.IN[1]; closePanel(); banner("Heroic", "Everything here is level 50 now. Good luck"); sfx("rumble"); } });
+}
+function heroicClear(f) {
+  const id = map.id, st = player.st.heroicWk || (player.st.heroicWk = {}), first = st[id] !== weekNo();
+  st[id] = weekNo(); player.st.heroics = (player.st.heroics || 0) + 1;
+  if (first) setTimeout(() => addGems(25, `Heroic ${MAPS[id].name || "clear"}`), 1800);
+  if (first || Math.random() < 0.25) {
+    const c = cls(), ids = ["weapon", "head", "feet"].map(sl => c === "warrior" ? `pw_${sl}_50` : `${c[0]}_pw_${sl}_50`), fresh = ids.filter(i => !player.bag[i] && !Object.values(player.gear).includes(i));
+    const it = (fresh.length ? fresh : ids)[Math.floor(Math.random() * (fresh.length || ids.length))];
+    addItem(it, 1, true); sfx("rare"); setTimeout(() => banner("Legendary find!", `${ITEMS[it].name}: ${POWERS[ITEMS[it].power]}`), 3200);
+  }
+}
+// ---------- Ink Rifts (v131): world events for levels 45 to 50. A rift tears open near you: hold it through three waves, then beat what comes out ----------
+let rift = null, riftWait = 240;
+const RIFT_FOES = ["eraser_grunt", "smudge", "rubber_knight", "eraser_hound", "shade", "cultist", "horror", "blot_hound"];
+const RIFT_BOSSES = ["wk_rime", "wk_cinder", "wk_prism", "wk_blot"];
+function riftSpot() {
+  const W = MAPS.world;
+  for (let t = 0; t < 300; t++) { const a = Math.random() * 6.28, d = 700 + Math.random() * 500, x = player.x + Math.cos(a) * d, y = player.y + Math.sin(a) * d * 0.8;
+    if (x < 200 || y < 200 || x > W.w - 200 || y > W.h - 200) continue;
+    if (!blocked(W, x, y, 90) && !inCamp(W, x, y, 1.8) && W.riverGap(x, y) > 160) return [Math.round(x), Math.round(y)]; }
+  return null;
+}
+function riftTick(dt) {
+  if (map.id !== "world" || player.level < 45 || cine || transition) return;
+  if (!rift) { if (fighting() || !panel.hidden) return; if ((riftWait -= dt) > 0) return; riftWait = 420 + Math.random() * 240;
+    const at = riftSpot(); if (!at) return; rift = { x: at[0], y: at[1], phase: "open", t: 0, wave: 0, sp: { x: at[0], y: at[1], r: 0, n: 0, live: 0, respawn: 1e9, back: [], rift: true } };
+    banner("An Ink Rift has opened!", "Follow the purple marker. Hold it closed for a reward"); sfx("rumble"); return; }
+  const R = rift; R.t += dt;
+  const d = Math.hypot(player.x - R.x, player.y - R.y), mine = () => map.foes.filter(f => f.spawner === R.sp);
+  if (R.phase === "open") {
+    if (R.t > 180) { banner("The Ink Rift closed", "Another will open before long"); rift = null; return; }
+    if (d < 320) { R.phase = "waves"; R.t = 0; R.gap = 0.5; banner("Hold the rift!", "Three waves are coming through"); }
+    return;
+  }
+  if (player.dead || d > 1400) { for (const f of mine()) map.foes.splice(map.foes.indexOf(f), 1); banner("The Ink Rift closed", "You'll get another chance soon"); rift = null; return; }
+  if (R.phase === "waves") {
+    if (mine().length) return;
+    if ((R.gap -= dt) > 0) return;
+    if (R.wave >= 3) { R.phase = "boss"; const id = RIFT_BOSSES[Math.floor(Math.random() * RIFT_BOSSES.length)], f = spawnAt(map, R.sp, id, R.x, R.y, true);
+      f.type = "rift_" + id; f.d = { ...f.d, hp: Math.round(f.d.hp * 0.45), name: "Rift " + f.d.name.split(" the ")[0], rift: true }; f.hp = f.d.hp; aggro(f);
+      banner(`${f.d.name} steps out of the rift!`, ""); sfx("rumble"); return; }
+    R.wave++; R.gap = 2.5; banner(`Wave ${R.wave} of 3`, "");
+    for (let i = 0; i < 3 + R.wave; i++) { const a = i * 6.28 / (3 + R.wave) + Math.random() * 0.4, f = spawnAt(map, R.sp, RIFT_FOES[Math.floor(Math.random() * RIFT_FOES.length)], R.x + Math.cos(a) * 110, R.y + Math.sin(a) * 80); aggro(f); }
+    return;
+  }
+  if (R.phase === "boss" && !mine().length) {
+    const st = player.st, day = today(), first = st.riftDay !== day; st.riftDay = day; st.rifts = (st.rifts || 0) + 1;
+    const coins = Math.round(foeCoin(50) * 30); player.coins += coins; addItem("greater_potion", 2, true);
+    banner("Rift sealed!", `+${coins.toLocaleString()} coins${first ? " and 5 gems" : ""}`); sfx("quest"); if (first) addGems(5, "First rift today");
+    if (Math.random() < 0.15) { const c = cls(), sl = ["weapon", "head", "feet"][Math.floor(Math.random() * 3)], it = c === "warrior" ? `pw_${sl}_50` : `${c[0]}_pw_${sl}_50`; addItem(it, 1, true); setTimeout(() => banner("Legendary find!", ITEMS[it].name), 2600); }
+    rift = null; save();
+  }
+}
+function drawRift() {
+  if (!rift || map.id !== "world") return; const R = rift, t = clock;
+  ctx.save(); ctx.translate(R.x, R.y);
+  for (let i = 0; i < 4; i++) { ctx.strokeStyle = `rgba(122,90,166,${0.25 + 0.15 * i})`; ctx.lineWidth = 5 - i; ctx.beginPath(); ctx.ellipse(0, 0, 70 - i * 12 + Math.sin(t * 3 + i) * 5, (70 - i * 12) * 0.45, t * (i % 2 ? 1 : -1), 0, 7); ctx.stroke(); }
+  ctx.fillStyle = "rgba(27,27,32,.85)"; ctx.beginPath(); ctx.ellipse(0, 0, 26 + Math.sin(t * 5) * 3, 12, 0, 0, 7); ctx.fill();
+  ctx.restore();
+}
+// ---------- Boss second phases (Lee, v128): at half health every boss stops, roars, and adds a signature move ----------
+// Moves: rain (marks fall around you), crack (a line of marks races toward you), spiral (a turning stream of shots),
+// pull (drags you in; walk or dodge out), burrow (dives under, a mound chases you, then erupts), rally (calls helpers), totems (wards it until you break them)
+const P2 = {
+  chief: { say: "beats the war drum!", moves: [["rally", { foe: "goblin", n: 3 }], ["crack", { style: "rock" }]] },
+  king: { say: "throws smoke and whistles for his crew!", moves: [["rally", { foe: "bandit", n: 3 }], ["rain", { n: 6, style: "rock" }]] },
+  gulp: { say: "opens his huge mouth!", moves: [["pull", {}], ["rain", { n: 6, style: "splash" }]] },
+  shellback: { say: "digs into the sand!", moves: [["burrow", { style: "rock" }], ["spiral", { kind: "ink" }]] },
+  voltfin: { say: "crackles with lightning!", moves: [["rain", { n: 7, style: "bolt" }]] },
+  bloom: { say: "starts to spin!", moves: [["spiral", { kind: "ink" }]] },
+  inkmaw: { say: null, moves: [["rain", { n: 6, style: "ink" }]], cd: 7 },
+  hag: { say: "plants warding thorns!", moves: [["totems", { n: 3 }], ["rain", { n: 6 }]] },
+  rootheart: { say: "tears up the ground!", moves: [["crack", {}], ["totems", { n: 2 }]] },
+  thorn_witch: { say: "plants warding thorns!", moves: [["totems", { n: 3 }], ["crack", {}]] },
+  galleon: { say: "runs out every cannon!", moves: [["rain", { n: 11, style: "rock" }]] },
+  serpent: { say: "stirs up a whirlpool!", moves: [["pull", {}], ["crack", { style: "splash" }]] },
+  king_gloop: { say: "wobbles and splits!", moves: [["rally", { foe: "bog_slime", n: 3 }], ["rain", { n: 7, style: "ink" }]] },
+  foreman: { say: "lights the dynamite!", moves: [["rain", { n: 8, style: "fire" }], ["rally", { foe: "mine_goblin", n: 2 }]] },
+  drillmaw: { say: "dives into the rock!", moves: [["burrow", { style: "rock" }], ["crack", { style: "rock" }]] },
+  colossus: { say: "pounds the ground!", moves: [["crack", { style: "rock" }], ["burrow", { style: "rock" }]] },
+  roc: { say: "whips up a blizzard!", moves: [["rain", { n: 10, style: "ice" }], ["spiral", { kind: "ice" }]] },
+  avalanche: { say: "brings down the mountain!", moves: [["rain", { n: 10, style: "ice" }], ["crack", { style: "ice" }]] },
+  pyrax: { say: "takes a deep breath of fire!", moves: [["rain", { n: 9, style: "fire" }], ["spiral", { kind: "fireball" }]] },
+  wyrm: { say: "calls the lightning!", moves: [["crack", { style: "bolt" }], ["rain", { n: 8, style: "bolt" }]] },
+  behemoth: { say: "starts to sing!", moves: [["spiral", { kind: "shard" }], ["crack", { style: "shard" }]] },
+  tyrant: { say: "drinks the ink around it!", moves: [["pull", {}], ["rain", { n: 8, style: "ink" }]] },
+  double: { say: "copies your moves!", moves: [["spiral", { kind: "ink" }], ["crack", { style: "ink" }]] },
+  erasmus: { say: "rubs out the ground!", moves: [["crack", { style: "ink" }], ["rally", { foe: "eraser_grunt", n: 2 }]] },
+  wk_rime: { say: "freezes the air!", moves: [["rain", { n: 12, style: "ice" }], ["crack", { style: "ice" }], ["totems", { n: 3 }]], cd: 5 },
+  wk_cinder: { say: "sets the sky on fire!", moves: [["rain", { n: 12, style: "fire" }], ["spiral", { kind: "fireball" }], ["pull", {}]], cd: 5 },
+  wk_prism: { say: "splits into light!", moves: [["spiral", { kind: "shard" }], ["totems", { n: 3 }], ["crack", { style: "shard" }]], cd: 5 },
+  wk_blot: { say: "spreads across the ground!", moves: [["pull", {}], ["rain", { n: 12, style: "ink" }], ["rally", { foe: "shade", n: 3 }]], cd: 5 },
+  lord_blot: { say: "drinks the ink around him!", moves: [["pull", {}], ["rain", { n: 9, style: "ink" }]] },
+  lady_smear: { say: "smears the floor!", moves: [["crack", { style: "ink" }], ["spiral", { kind: "ink" }]] },
+  eraserking: { say: "erases the ground itself!", moves: [["crack", { style: "ink" }], ["spiral", { kind: "ink" }], ["rally", { foe: "keep_guard", n: 2 }]], cd: 5.5 },
+};
+for (const b of RIFT_BOSSES) P2["rift_" + b] = P2[b];
+// a ward crystal for each boss level that uses one; breaking them all drops the boss's ward
+function totemFoe(lv) { const id = "ward_" + lv; if (!FOES[id]) mkFoe(id, "Ward Crystal", lv, "pylon", { speed: 0, r: 34, tall: 170, hpK: 1.4, atkK: 0.5, ranged: { range: 420, speed: 300, windup: 1.0, cd: 3.2, kind: "spark" } }); return id; }
+const p2Spawner = f => f.p2sp || (f.p2sp = { x: f.x, y: f.y, r: 0, n: 0, live: 0, respawn: 1e9, back: [], room: f.room });
+const totemsOf = f => map.foes.filter(o => o.totemOf === f);
+function p2Clear(f) { for (const o of [...map.foes]) if (o.p2Of === f) { map.foes.splice(map.foes.indexOf(o), 1); } f.p2 = null; f.spiralT = f.pullT = f.burrowT = 0; }
+function p2Tick(f, dt, d, dist, alive) {
+  const P = P2[f.type]; if (!P) return;
+  if (f.state === "return" || !alive) { f.pullT = f.spiralT = 0; return; }
+  if (!f.enraged) return;
+  if (!f.p2) {
+    f.p2 = { cd: 1.6, i: 0 };
+    if (P.say) { banner(`${d.name} ${P.say}`, "A new attack. Watch for the red marks"); floater(f.x, f.y - 160, "Second wind!", BLOOD, 26); }
+    shake = Math.max(shake, 8); sfx("rumble"); fx.push({ kind: "ring", x: f.x, y: f.y, r: 220, life: 0.6, max: 0.6, color: "#7a1a14" });
+    if (!d.octo) { f.state = "recover"; f.timer = 1.1; }
+    return;
+  }
+  // running moves
+  if (f.spiralT > 0) { f.spiralT -= dt; f.spiralE = (f.spiralE || 0) - dt;
+    if (f.spiralE <= 0) { f.spiralE = 0.11; f.spiralA = (f.spiralA || 0) + 0.38; const sp = 250, k = f.spiralK;
+      for (const o of [0, Math.PI]) { const a = f.spiralA + o; map.shots.push({ x: f.x, y: f.y - 50, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, kind: k, atk: d.atk * 0.55, lv: d.lv, life: 2.4 }); } } }
+  if (f.pullT > 0) { f.pullT -= dt;
+    if (!player.dodgeT && dist > d.r + 30) { const k = 150 * dt / dist; move(player, (f.x - player.x) * k, (f.y - player.y) * k, 12); }
+    if (Math.random() < dt * 14) { const a = Math.random() * 6.28, r = 180 + Math.random() * 120; fx.push({ kind: "shard", x: f.x + Math.cos(a) * r, y: f.y + Math.sin(a) * r * 0.6, vx: -Math.cos(a) * 260, vy: -Math.sin(a) * 160, a, life: 0.6, max: 0.6 }); }
+    if (f.pullT <= 0) { // the snap at the end of the pull
+      fx.push({ kind: "ring", x: f.x, y: f.y, r: 170, life: 0.4, max: 0.4, color: "#7a1a14" }); shake = Math.max(shake, 6); sfx("slap");
+      if (dist < 170) hurtPlayer(d.atk * 1.3, d.lv); } }
+  f.p2.cd -= dt;
+  if (f.p2.cd > 0 || f.state === "return" || f.burrowT > 0 || f.spiralT > 0 || f.pullT > 0 || dist > 900) return;
+  const [kind, o] = P.moves[f.p2.i++ % P.moves.length]; f.p2.cd = P.cd || 6.5;
+  const mk = (x, y, r, wind) => map.marks.push({ x, y, r, t: 0, wind, atk: d.atk * 1.15, lv: d.lv, style: o.style });
+  if (kind === "rain") { sfx("rumble");
+    mk(player.x, player.y, 64, 1.1);
+    for (let i = 1; i < o.n; i++) { const a = Math.random() * 6.28, rr = 80 + Math.random() * 220; mk(player.x + Math.cos(a) * rr, player.y + Math.sin(a) * rr * 0.7, 56, 0.95 + Math.random() * 0.5); } }
+  else if (kind === "crack") { sfx("rumble");
+    const a = Math.atan2(player.y - f.y, player.x - f.x), n = Math.min(12, Math.ceil((dist + 260) / 75));
+    for (let s = -1; s <= 1; s++) { const aa = a + s * 0.32; for (let i = 1; i <= n; i++) mk(f.x + Math.cos(aa) * i * 75, f.y + Math.sin(aa) * i * 75, 44, 0.7 + i * 0.07); } }
+  else if (kind === "spiral") { f.spiralT = 2.6; f.spiralK = o.kind; f.spiralA = Math.random() * 6.28; banner(`${d.name} is spinning!`, "Find the gaps between the shots"); }
+  else if (kind === "pull") { f.pullT = 2.2; banner(`${d.name} is pulling you in!`, "Walk or dodge away before it snaps shut"); }
+  else if (kind === "burrow") { f.burrowT = 2.4; f.bx = f.x; f.by = f.y; banner(`${d.name} dove underground!`, "Keep moving. It comes up where you stand"); sfx("rumble"); }
+  else if (kind === "rally") { banner(`${d.name} calls for help!`, "");
+    for (let i = 0; i < o.n; i++) { const a = i * 2.1 + Math.random(), x = f.x + Math.cos(a) * 140, y = f.y + Math.sin(a) * 100;
+      const n = spawnAt(map, p2Spawner(f), o.foe, x, y); n.p2Of = f; n.state = "chase"; n.aggro = true; } }
+  else if (kind === "totems") { if (totemsOf(f).length) { f.p2.cd = 1; return; }
+    banner(`${d.name} is warded!`, "Break the glowing crystals to hurt it again"); sfx("clank");
+    for (let i = 0; i < o.n; i++) { const a = i * 6.28 / o.n + Math.random() * 0.5, x = f.x + Math.cos(a) * 240, y = f.y + Math.sin(a) * 170;
+      const n = spawnAt(map, p2Spawner(f), totemFoe(d.lv), x, y); n.p2Of = f; n.totemOf = f; n.state = "chase"; n.aggro = true; } }
+}
+// underground: the boss is a mound that follows you, then bursts up
+function burrowTick(f, dt, d) {
+  f.burrowT -= dt;
+  if (f.burrowT > 0.9) { const px = player.x - f.x, py = player.y - f.y, dd = Math.hypot(px, py) || 1; move(f, px / dd * 210 * dt, py / dd * 210 * dt, d.r); }
+  else if (!f.bmark) { f.bmark = true; map.marks.push({ x: f.x, y: f.y, r: 95, t: 0, wind: 0.9, atk: d.atk * 1.6, lv: d.lv, style: "rock" }); }
+  if (f.burrowT <= 0) { f.burrowT = 0; f.bmark = false; f.state = "recover"; f.timer = 0.8; shake = Math.max(shake, 9); sfx("slap");
+    for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; map.shots.push({ x: f.x, y: f.y - 40, vx: Math.cos(a) * 280, vy: Math.sin(a) * 280, kind: "rock", atk: d.atk * 0.6, lv: d.lv, life: 1.5 }); } }
+}
 function foeUpdate(f, dt) {
   if (f.d.octo) return octoUpdate(f, dt);
   if (f.d.target) { f.t += dt; f.flash = Math.max(0, f.flash - dt); f.stunT = f.slowT = 0; f.frozen = f.rooted = f.aggro = false; f.kx = f.ky = 0; f.state = "idle"; f.x = f.hx; f.y = f.hy; return; }
   const d = f.d; f.t += dt; f.flash = Math.max(0, f.flash - dt);
+  if (f.burrowT > 0) return burrowTick(f, dt, d);
   if (f.kx || f.ky) { move(f, f.kx * dt * 6, f.ky * dt * 6, d.r); f.kx *= 0.8; f.ky *= 0.8; if (Math.abs(f.kx) + Math.abs(f.ky) < 1) f.kx = f.ky = 0; }
   const px = player.x - f.x, py = player.y - f.y, dist = Math.hypot(px, py);
   const home = Math.hypot(f.x - f.hx, f.y - f.hy);
@@ -4205,7 +4538,8 @@ function foeUpdate(f, dt) {
   const aggroR = d.boss ? d.wake || 300 : 170 + d.lv * 14, leash = aggroR * (d.boss || d.elite ? 5.5 : 4);
   if (f.spawner.patrol && (f.state === "idle" || f.state === "wander")) { f.hx = f.spawner.x + f.ox; f.hy = f.spawner.y + f.oy; }
   f.shotCd = Math.max(0, (f.shotCd || 0) - dt);
-  if (d.boss && !f.enraged && f.hp < d.hp / 2) { f.enraged = true; floater(f.x, f.y - 140, "Enraged!", BLOOD, 24); }
+  if (d.boss && !f.enraged && f.hp < d.hp / 2) { f.enraged = true; if (!P2[f.type]) floater(f.x, f.y - 140, "Enraged!", BLOOD, 24); }
+  if (d.boss) { p2Tick(f, dt, d, dist, alive); if (f.burrowT > 0) return; }
   // Mother Bloom calls her children at two thirds and one third health
   if (d.adds && f.aggro) for (const th of [0.66, 0.33]) if (f.hp < d.hp * th && !(f.addsAt = f.addsAt || []).includes(th)) {
     f.addsAt.push(th); banner(`${d.name} ${d.addsText || "calls her children"}!`, ""); sfx("rumble");
@@ -4239,7 +4573,13 @@ function foeUpdate(f, dt) {
       else if (!d.boss && !f.hexPause) { f.hexPause = 1; f.timer = 0.4 + Math.random() * 0.9; }
     }
   } else if (f.state === "chase") {
-    if (!alive || (f.ax != null ? Math.hypot(f.x - f.ax, f.y - f.ay) : home) > leash || safe) { f.state = "return"; f.ax = null; return; }
+    if (!alive || (!d.flee && (f.ax != null ? Math.hypot(f.x - f.ax, f.y - f.ay) : home) > leash) || safe) { f.state = "return"; f.ax = null; return; }
+    if (d.flee) return fleeUpdate(f, dt, d, speed, dist);
+    if (f.siege && f.siege.hp > 0 && dist > 200) { const W = f.siege, wx = W.x - f.x, wy = W.y - f.y, wd = Math.hypot(wx, wy);
+      f.facing = Math.sign(wx) || f.facing;
+      if (wd > 70) chase(f, wx / wd * speed * dt, wy / wd * speed * dt, d.r, dt);
+      else if ((f.siegeCd = (f.siegeCd || 0) - dt) <= 0) { f.siegeCd = 1.2; W.hp -= Math.max(1, d.atk * 0.35); W.hitT = 0.15; sfx("clank"); }
+      return; }
     f.facing = Math.sign(px) || f.facing;
     if (d.ranged) {
       // Archers and casters keep their distance and shoot
@@ -4301,7 +4641,7 @@ function foeUpdate(f, dt) {
   } else if (f.state === "return") {
     const hx = f.hx - f.x, hy = f.hy - f.y, hd = Math.hypot(hx, hy);
     f.hp = Math.min(d.hp, f.hp + d.hp * dt * 0.5);
-    if (hd < 8) { f.state = "idle"; f.aggro = false; f.enraged = false; } else chase(f, hx / hd * d.speed * 1.4 * dt, hy / hd * d.speed * 1.4 * dt, d.r, dt);
+    if (hd < 8) { f.state = "idle"; f.aggro = false; f.enraged = false; if (f.p2) p2Clear(f); } else chase(f, hx / hd * d.speed * 1.4 * dt, hy / hd * d.speed * 1.4 * dt, d.r, dt);
   }
 }
 // Enemies give a short red warning before they strike (Lee: long enough to react, short enough that you have to Dodge)
@@ -4310,7 +4650,11 @@ const WARD_K = { arrow: 0.5, spell: 0.3 };
 function hitFoe(f, dmg, crit, kind) {
   if (f.d.target) { const T = f.dps || (f.dps = { log: [] }); if (clock - (T.last ?? -99) > 6) T.log = [];
     T.log.push([clock, dmg]); T.last = clock; f.flash = 0.12; f.wob = 1; chalHit(f); sfx(crit ? "crit" : "hit"); floater(f.x, f.y - 60, String(dmg), crit ? GOLD : INK, crit ? 26 : 20); return; }
+  if (f.burrowT > 0) { if (clock - (f.wardSaid || -9) > 1.5) { f.wardSaid = clock; floater(f.x, f.y - 40, "Underground!", SOFT, 18); } return; }
+  if (f.d.boss && f.p2 && totemsOf(f).length) { dmg = Math.max(1, Math.round(dmg * 0.15));
+    if (clock - (f.wardSaid || -9) > 2.5) { f.wardSaid = clock; floater(f.x, f.y - 120, "Warded! Break the crystals", "#3b6fb6", 18); } }
   kind = kind || (cls() === "warrior" ? "melee" : cls() === "hunter" ? "arrow" : "spell");
+  if (f.frozen && f.stunT > 0 && cls() === "mage" && pk("shatter")) dmg = Math.round(dmg * 1.3);
   if (f.d.ward && WARD_K[kind]) { dmg = Math.max(1, Math.round(dmg * WARD_K[kind])); f.wardT = 0.5;
     if (clock - (f.wardSaid || -9) > 3) { f.wardSaid = clock; floater(f.x, f.y - 100, kind === "spell" ? "Spell warded!" : "Arrows glance off!", "#3b6fb6", 18); } }
   f.hp -= dmg; f.flash = 0.12; sfx(crit ? "crit" : "hit");
@@ -4320,6 +4664,16 @@ function hitFoe(f, dmg, crit, kind) {
   if (f.state === "windup" && !f.d.boss && crit) { f.state = "recover"; f.timer = 0.6; }
   floater(f.x, f.y - 60, String(dmg), crit ? GOLD : INK, crit ? 26 : 20);
   if (f.hp <= 0) killFoe(f);
+}
+// first kill of each of these bosses always drops a power piece for your class, later kills 1 in 4
+function powerDrop(f) {
+  const lv = Object.keys(PW_LVLS).map(Number).filter(l => l <= f.d.lv).pop(); if (!lv) return;
+  const got = player.st.pwGot || (player.st.pwGot = {}), first = !got[f.type]; got[f.type] = (got[f.type] || 0) + 1;
+  if (!first && Math.random() > 0.25) return;
+  const c = cls(), ids = ["weapon", "head", "feet"].map(sl => c === "warrior" ? `pw_${sl}_${lv}` : `${c[0]}_pw_${sl}_${lv}`), fresh = ids.filter(id => !player.bag[id] && !Object.values(player.gear).includes(id));
+  const id = (fresh.length ? fresh : ids)[Math.floor(Math.random() * (fresh.length || ids.length))];
+  addItem(id, 1, true); sfx("rare"); fx.push({ kind: "ring", x: f.x, y: f.y, r: 120, life: 1.1, max: 1.1, color: GOLD });
+  setTimeout(() => banner("Legendary find!", `${ITEMS[id].name}: ${POWERS[ITEMS[id].power]}`), 2600);
 }
 function killFoe(f) {
   map.foes.splice(map.foes.indexOf(f), 1); f.spawner.live--;
@@ -4351,6 +4705,8 @@ function killFoe(f) {
   if (f.type === "gulp") pondPrize();
   if (tr("drink")) player.hp = Math.min(stats().maxHp, player.hp + stats().maxHp * 0.02 * tr("drink"));
   if (f.room != null && !map.foes.some(o => o.room === f.room)) openGate(f.room);
+  if (d.heroic && d.final) heroicClear(f);
+  else if (d.final || f.type.startsWith("wk_") || f.type === "eraserking") powerDrop(f);
   if (d.final) {
     grantRelic(map.id); if (map.id === "keep") keepFirstClear();
     if (!player.elites.includes(d.name)) { player.elites.push(d.name); setTimeout(() => addGems(15, `First ${d.name.split(",")[0]} kill`), 1500); }
@@ -4397,8 +4753,9 @@ function hurtPlayer(raw, lv) {
   const s = stats();
   const gap = Math.max(0, lv - player.level);
   raw = raw * (1 + 0.12 * gap) * (0.85 + Math.random() * 0.3);
-  let dmg = Math.max(1, Math.round(raw * 100 / (100 + Math.max(s.def, hullArmor()) * 12) * (buffOn("page") ? 0.75 : 1) * (buffOn("chowder") ? 0.9 : 1) * (player.shieldT > 0 ? 0.4 : 1) * (cls() === "warrior" ? 0.9 : 1) * (map.vehicle && cls() === "mage" ? 0.8 : 1) * (1 - 0.03 * tr("iron"))));
+  let dmg = Math.max(1, Math.round(raw * 100 / (100 + Math.max(s.def, hullArmor()) * 12) * (buffOn("page") ? 0.75 : 1) * (buffOn("chowder") ? 0.9 : 1) * (player.shieldT > 0 ? 0.4 : 1) * (player.bladeT > 0 && pk("unstop") ? 0.5 : 1) * (cls() === "warrior" ? 0.9 : 1) * (map.vehicle && cls() === "mage" ? 0.8 : 1) * (1 - 0.03 * tr("iron"))));
   if (player.barrier > 0) { const soak = Math.min(player.barrier, dmg); player.barrier -= soak; dmg -= soak; if (!dmg) { floater(player.x, player.y - 76, "Absorbed", "#7a5aa6", 18); return; } }
+  if (player.inkWard > 0) { const soak = Math.min(player.inkWard, dmg); player.inkWard -= soak; dmg -= soak; if (!dmg) { floater(player.x, player.y - 76, "Ink Ward", INK, 18); return; } }
   player.hp = Math.max(0, player.hp - dmg); player.hurtT = 0.2; player.lastHurt = clock; sfx("hurt");
   floater(player.x, player.y - 76, `-${dmg}`, BLOOD, 22);
   if (player.hp === 0 && player.bag.relic_pearl) {
@@ -4519,13 +4876,19 @@ function skill() {
   if (!payMana(W)) return;
   player.skillCd = skillCdMax(); tutEvent("whirl");
   const c = cls(), boost = 1 + 0.1 * tr("whirl");
-  if (c === "hunter") { const st = stats(), a = aimAt(nearestFoe(CLASSES.hunter.range)); for (let i = -2; i <= 2; i++) shootP(a + i * 0.2, Math.round(st.atk * 1.1 * boost), false, "arrow", 900, CLASSES.hunter.range); sfx("shoot"); return; }
+  if (c === "hunter") { const st = stats(), a = aimAt(nearestFoe(CLASSES.hunter.range)), bo = { ...(pwOn("multi_bounce") ? { bounce: 1 } : {}), ...(pk("pierce") ? { pierce: 1 } : {}) }, nW = pk("wide") ? 3 : 2; for (let i = -nW; i <= nW; i++) shootP(a + i * (nW === 3 ? 0.16 : 0.2), Math.round(st.atk * 1.1 * boost), false, "arrow", 900, CLASSES.hunter.range, bo); sfx("shoot"); return; }
   if (c === "mage") { const st = stats(); fx.push({ kind: "ring", x: player.x, y: player.y, r: 150, life: 0.4, max: 0.4, color: "#7ac0e0" }); sfx("shield");
-    burst(player.x, player.y, 150, Math.round(st.atk * 0.8 * boost), 6, f => { if (f.d.boss) f.slowT = 3; else { f.stunT = 2; f.frozen = true; } }); return; }
+    burst(player.x, player.y, 150, Math.round(st.atk * 0.8 * boost), 6, f => { if (f.d.boss) f.slowT = 3; else { f.stunT = pk("deep") ? 3 : 2; f.frozen = true; } });
+    if (pwOn("nova_shards")) for (let i = 0; i < 8; i++) shootP(i * Math.PI / 4, Math.round(st.atk * 0.7), false, "inkbolt", 620, 340);
+    return; }
   player.skillT = 0.4;
-  fx.push({ kind: "ring", x: player.x, y: player.y, r: 100, life: 0.3, max: 0.3, color: INK }); sfx("whirl");
+  const pull = pwOn("whirl_pull"), WR = pk("cleave") ? 140 : 100; let thirst = 0;
+  if (pull) { fx.push({ kind: "ring", x: player.x, y: player.y, r: 260, life: 0.35, max: 0.35, color: "#2a9a9a" });
+    for (const f of map.foes) { const dx = player.x - f.x, dy = player.y - f.y, dd = Math.hypot(dx, dy); if (f.d.boss || f.d.target || dd > 260 + f.d.r || dd < 70 || !seeFoe(f)) continue; move(f, dx / dd * (dd - 60), dy / dd * (dd - 60), f.d.r); aggro(f); } }
+  fx.push({ kind: "ring", x: player.x, y: player.y, r: WR, life: 0.3, max: 0.3, color: INK }); sfx("whirl");
   const s = stats();
-  for (const f of [...map.foes]) if (Math.hypot(f.x - player.x, f.y - player.y) < 100 + f.d.r && seeFoe(f)) hitFoe(f, Math.round(s.atk * 1.4 * (1 + 0.1 * tr("whirl"))), true);
+  for (const f of [...map.foes]) if (Math.hypot(f.x - player.x, f.y - player.y) < WR + f.d.r && seeFoe(f)) { thirst++; hitFoe(f, Math.round(s.atk * 1.4 * (1 + 0.1 * tr("whirl")) * (pull ? 1.25 : 1)), true); }
+  if (thirst && pk("thirst")) { const h = Math.round(s.maxHp * 0.03 * thirst); player.hp = Math.min(s.maxHp, player.hp + h); floater(player.x, player.y - 90, `+${h}`, "#2d7a33", 20); }
 }
 const bestOf = (ids, k) => ids.filter(p => player.bag[p] && (ITEMS[p].lvl || 0) <= player.level).sort((a, b) => ITEMS[b][k] - ITEMS[a][k])[0];
 function drinkPotion(pick) {
@@ -4572,7 +4935,7 @@ function gainXp(n) {
   if (player.level >= MAX_LEVEL) { player.xp = 0; return; }
   n = Math.round(n * (buffOn("core") ? 1.3 : 1) * (buffOn("feast") ? 1.15 : 1)); player.xp += n;
   while (player.xp >= xpToNext(player.level)) {
-    player.xp -= xpToNext(player.level); player.level++; if (player.level % 5 === 0) setTimeout(() => addGems(player.level >= 20 ? 25 : 10, `Level ${player.level}`), 1800); // fewer early, so the first gem purchase means more
+    player.xp -= xpToNext(player.level); player.level++; if (player.level % 10 === 0 && player.cls) setTimeout(() => banner("New skill choice!", "Open Talents in your bag to pick how a skill works"), 4200); if (player.level % 5 === 0) setTimeout(() => addGems(player.level >= 20 ? 25 : 10, `Level ${player.level}`), 1800); // fewer early, so the first gem purchase means more
     player.hp = stats().maxHp; setTimeout(() => promptEquip(), 1500); sfx("level");
     const newSk = Object.values(SKILLS).find(k => k.lv === player.level);
     banner(`Level ${player.level}!`, newSk ? `New ability: ${newSk.name}` : player.level === 3 ? `${WHIRL().name} unlocked. Your lines grow bolder.` : player.level === 5 ? "Your head fills in with ink." : "Your lines grow bolder.");
@@ -4771,10 +5134,12 @@ for (const ev of ["pointerdown", "touchstart"]) document.getElementById("gearPro
 // ---------- map travel ----------
 function goTo(mapId, x, y, instant) {
   const go = () => {
-    if (MAPS[mapId].dungeon && map.id !== mapId) resetDungeon(mapId);
+    const entering = MAPS[mapId].dungeon && map.id !== mapId;
+    if (entering) { MAPS[mapId].heroic = false; resetDungeon(mapId); }
     for (const f of map.foes) if (f.state !== "idle") { f.state = "return"; }
     map.shots = []; map = MAPS[mapId]; player.map = mapId; player.x = x; player.y = y; player.vx = player.vy = 0; if (mapId !== map.id) player.ride = null; joy.active = false;
     zoneId = ""; save();
+    if (entering && heroicOk(mapId)) heroicPend = { id: mapId, n: 0, t: 0.7 };
   };
   if (instant) { go(); return; }
   transition = { t: 0, go, done: false };
@@ -4886,12 +5251,13 @@ function showOffer(n, q, fromList) {
 function showTurnIn(n, q) {
   // Handing things over: you need to be carrying them
   if (q.take && !haveAll(q.take)) return openPanel(`<h2>${q.title}</h2><p class="soft">${n.name}</p><p>Bring me ${Object.entries(q.take).map(([id, k]) => `${k > 1 ? k + " " : ""}${ITEMS[id].name}`).join(" and ")} first.</p><div class="row"><button data-act="close" type="button">OK</button></div>`);
-  openPanel(`<h2>${q.title}</h2><p class="soft">${n.name}</p><p>${wolfTxt(q.done)}</p><p class="reward">You receive: ${rewardText(q.reward)}</p>
-    <div class="row"><button data-act="complete" type="button">Complete quest</button></div>`,
-    { complete: () => {
+  openPanel(`<h2>${q.title}</h2><p class="soft">${n.name}</p><p>${wolfTxt(q.done)}</p>${q.choice ? q.choice.map((c, i) => `<p class="reward"><b>${c.label}:</b> ${rewardText(c.reward)}</p>`).join("") : `<p class="reward">You receive: ${rewardText(q.reward)}</p>`}
+    <div class="row">${q.choice ? q.choice.map((c, i) => `<button data-act="complete" data-arg="${i}" type="button">${c.label}</button>`).join("") : `<button data-act="complete" type="button">Complete quest</button>`}</div>`,
+    { complete: arg => {
       if (q.take && !haveAll(q.take)) return closePanel();
+      const pick = q.choice && q.choice[+arg || 0]; if (pick) { (player.st.choices || (player.st.choices = {}))[q.id] = +arg || 0; setTimeout(() => banner(q.title, pick.done), 400); }
       quests[q.id].state = "done"; closePanel(); if (q.take) for (const [id, k] of Object.entries(q.take)) takeItem(id, k);
-      sfx("quest"); const r = q.reward; if (r.tool) grantTool(r.tool); if (r.coins) player.coins += r.coins; if (r.item) addItem(forCls(r.item), r.qty || 1); if (r.xp) gainXp(r.xp); if (r.gems) addGems(r.gems, q.title);
+      sfx("quest"); const r = pick ? pick.reward : q.reward; if (r.tool) grantTool(r.tool); if (r.coins) player.coins += r.coins; if (r.item) addItem(forCls(r.item), r.qty || 1); if (r.xp) gainXp(r.xp); if (r.gems) addGems(r.gems, q.title);
       if (r.pet) { if (!player.pets.includes(r.pet)) player.pets.push(r.pet); player.pet = r.pet; pet.map = ""; if (!player.petNames[r.pet]) player.petNames[r.pet] = r.petName || "Inky"; sfx("rare");
         setTimeout(() => banner(`${player.petNames[r.pet]} joined you!`, r.pet !== "pup" ? (desk ? "A new pet. Press P to pick who follows you" : "A new pet. Pick who follows you in Bag > Pets") : desk ? "Pets unlocked. Press P to see them" : "Pets unlocked. Find them in your Bag"), 600); }
       if (q.onDone) q.onDone();
@@ -5165,12 +5531,15 @@ function showHeroes(confirmDel) {
 }
 function showTalents() {
   if (player.level < 2) return openPanel(`<h2>Talents</h2><p>Locked until level 2.</p><p class="soft">From level 2 on you earn a talent point every 2 levels to make your hero stronger your way. Resetting is free.</p><div class="row"><button data-act="close" type="button">Close</button></div>`);
-  const pts = talentPoints();
-  openPanel(`<h2>Talents</h2><p class="soft">You earn a talent point every 2 levels. ${pts > 0 ? `<span class="coins">${pts} point${pts > 1 ? "s" : ""} to spend.</span>` : "No points to spend right now."} Resetting is free.</p>
+  const pts = talentPoints(), po = picksOpen();
+  openPanel(`<h2>Talents</h2><p class="soft">You earn a talent point every 2 levels. ${pts > 0 ? `<span class="coins">${pts} point${pts > 1 ? "s" : ""} to spend.</span>` : "No points to spend right now."} ${po ? `<span class="coins">${po} skill choice${po > 1 ? "s" : ""} waiting below.</span>` : ""} Resetting is free.</p>
     ${[["Core talents", myTalents().filter(t => !t.cls)], [`${CLASSES[cls()].name} talents`, myTalents().filter(t => t.cls)]].map(([h, list]) => `<p>${h}</p><div class="list">${list.map(t => { const r = tr(t.id); return `<div class="item"><div>${t.name}<span class="pips">${"\u25CF".repeat(r)}${"\u25CB".repeat(TALENT_MAX - r)}</span><small>${typeof t.desc === "function" ? t.desc() : t.desc}</small></div>
       <button type="button" data-act="add" data-arg="${t.id}" ${pts > 0 && r < TALENT_MAX ? "" : "disabled"}>${r >= TALENT_MAX ? "Max" : "+1"}</button></div>`; }).join("")}</div>`).join("")}
+    <p>Skill choices</p><p class="soft">Every 10 levels, pick one of two ways a skill works. You can switch any time.</p><div class="list">${PICKS[cls()].map(([lv, a, b]) => { const got = myPicks()[lv], lock = player.level < lv;
+      return [a, b].map(([id, name, text]) => `<div class="item"><div>${name}<small>${lock ? `<span class="needlv">Level ${lv}</span>. ` : ""}${text}</small></div><button type="button" data-act="pick" data-arg="${lv}:${id}" ${lock || got === id ? "disabled" : ""}>${got === id ? "Chosen" : "Choose"}</button></div>`).join(""); }).join("")}</div>
     <div class="row"><button type="button" data-act="reset">Reset</button><button type="button" data-act="back">Back to bag</button><button data-act="close" type="button">Close</button></div>`,
     {
+      pick: arg => { const [lv, id] = arg.split(":"); if (player.level < +lv) return; myPicks()[lv] = id; sfx("coin"); save(); showTalents(); },
       add: id => { if (talentPoints() <= 0 || tr(id) >= TALENT_MAX) return; player.talents[id] = tr(id) + 1; sfx("coin"); save(); showTalents(); },
       reset: () => { player.talents = {}; player.hp = Math.min(player.hp, stats().maxHp); save(); showTalents(); },
       back: () => showBag(),
@@ -5319,7 +5688,7 @@ function showStore() {
 const SHOP_TABS = [["mount", "Steeds"], ["coat", "Coats"], ["weapon", "Weapons"], ["head", "Head"], ["body", "Body"], ["hands", "Hands"], ["feet", "Feet"], ["use", "Potions"], ["dye", "Dyes"], ["recipe", "Patterns"], ["sell", "Sell"], ["forge", "Forge"]];
 const shopCat = id => ITEMS[id].slot || (ITEMS[id].scroll ? "recipe" : ITEMS[id].dye ? "dye" : ITEMS[id].mount ? "mount" : ITEMS[id].coat ? "coat" : "use");
 let shopTab = {};
-const GAME_VER = 127; // shown in the Bag so Lee can tell which version the phone has
+const GAME_VER = 133; // shown in the Bag so Lee can tell which version the phone has
 // Sell all (Lee): every spare gear piece in the bag; never worn gear, quest items, materials or blueprints
 let sellAllAsk = false;
 const sellGear = () => Object.entries(player.bag).filter(([id, c]) => c > 0 && ITEMS[id].slot && !ITEMS[id].quest && !questKeeps(id));
@@ -5621,14 +5990,16 @@ const joy = { active: false, id: null, ox: 0, oy: 0, x: 0, y: 0 };
 const keys = new Set();
 canvas.addEventListener("pointerdown", ev => {
   if (paused) return;
+  if (ink.on) { if (ink.id == null) { ink.id = ev.pointerId; ink.pts = [[ev.clientX, ev.clientY]]; canvas.setPointerCapture(ev.pointerId); } return; }
   // Lee: more room to steer. Only the area right around the buttons is off limits
   { const k = +getComputedStyle(document.body).getPropertyValue("--padk") || 1, r = 175 * k;
     if (Math.hypot(window.innerWidth - 60 * k - ev.clientX, window.innerHeight - 64 * k - ev.clientY) < r) return; }
   joy.active = true; joy.id = ev.pointerId; joy.ox = joy.x = ev.clientX; joy.oy = joy.y = ev.clientY;
   canvas.setPointerCapture(ev.pointerId);
 });
-canvas.addEventListener("pointermove", ev => { if (joy.active && ev.pointerId === joy.id) { joy.x = ev.clientX; joy.y = ev.clientY; } });
-const endJoy = ev => { if (ev.pointerId === joy.id) joy.active = false; };
+canvas.addEventListener("pointermove", ev => { if (joy.active && ev.pointerId === joy.id) { joy.x = ev.clientX; joy.y = ev.clientY; }
+  if (ink.on && ev.pointerId === ink.id) { const q = ink.pts[ink.pts.length - 1]; if (!q || Math.hypot(ev.clientX - q[0], ev.clientY - q[1]) > 3) ink.pts.push([ev.clientX, ev.clientY]); } });
+const endJoy = ev => { if (ev.pointerId === joy.id) joy.active = false; if (ink.on && ev.pointerId === ink.id) { ink.id = null; inkCast(); } };
 canvas.addEventListener("pointerup", endJoy); canvas.addEventListener("pointercancel", endJoy);
 // where the hero is heading: the stick, or the way they were walking a moment ago (tapping a skill on the phone can let go of the stick)
 function moveDir() { const [jx, jy] = joyDir(); if (jx || jy) return [jx, jy]; const p = player; return p.lastDir && clock - (p.lastMoveT ?? -9) < 1.5 ? p.lastDir : [0, 0]; }
@@ -5642,6 +6013,101 @@ function joyDir() {
   if (keys.has("w") || keys.has("arrowup")) y -= 1; if (keys.has("s") || keys.has("arrowdown")) y += 1;
   const m = Math.hypot(x, y); if (m > 1) { x /= m; y /= m; }
   return [x, y];
+}
+// ---------- Ink spells (Lee: "Go for it all"): tap Ink, the world slows, and you draw a shape with your finger ----------
+// circle = Ink Ward (soaks damage), straight line = Ink Lance (pierces everything in a line), zigzag = Ink Lightning (strikes what you drew over)
+const INK_LV = 12, INK_CD = 14, INK_TIME = 4;
+const ink = { on: false, t: 0, pts: [], id: null, fade: null };
+function inkOpen() {
+  const p = player;
+  if (ink.on) return inkClose();
+  if (p.level < INK_LV) return toast(`Ink spells unlock at level ${INK_LV}`);
+  if (!canAct() || paused || !panel.hidden) return;
+  if ((p.inkCd || 0) > 0) return toast(`Your quill is drying: ${Math.ceil(p.inkCd)}s`);
+  ink.on = true; ink.t = INK_TIME; ink.pts = []; ink.id = null; joy.active = false; sfx("shing"); document.body.classList.add("inking");
+}
+function inkClose() { ink.on = false; ink.id = null; ink.pts = []; document.body.classList.remove("inking"); }
+// what shape was drawn (screen points). Forgiving on purpose: thumbs are wobbly
+function inkShape(pts) {
+  if (pts.length < 4) return null;
+  let L = 0, x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  pts.forEach(([x, y], i) => { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); if (i) L += Math.hypot(x - pts[i - 1][0], y - pts[i - 1][1]); });
+  const D = Math.hypot(x1 - x0, y1 - y0); if (L < 50 || D < 35) return null;
+  const E = Math.hypot(pts[pts.length - 1][0] - pts[0][0], pts[pts.length - 1][1] - pts[0][1]);
+  if (E > 0.85 * L) return "line";
+  // even steps along the stroke, then add up how much it turns
+  const n = 32, step = L / n, R = [pts[0]]; let acc = 0;
+  for (let i = 1; i < pts.length && R.length < n + 1; i++) { let [ax, ay] = pts[i - 1]; const [bx, by] = pts[i]; let seg = Math.hypot(bx - ax, by - ay);
+    while (acc + seg >= step && R.length < n + 1) { const k = (step - acc) / seg; ax += (bx - ax) * k; ay += (by - ay) * k; R.push([ax, ay]); seg = Math.hypot(bx - ax, by - ay); acc = 0; } acc += seg; }
+  const d = []; for (let i = 2; i < R.length; i++) { let a = Math.atan2(R[i][1] - R[i - 1][1], R[i][0] - R[i - 1][0]) - Math.atan2(R[i - 1][1] - R[i - 2][1], R[i - 1][0] - R[i - 2][0]); while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; d.push(a); }
+  const total = d.reduce((a, b) => a + b, 0); let corners = 0;
+  for (let i = 0; i < d.length - 2; i++) if (Math.abs(d[i] + d[i + 1] + d[i + 2]) > 1.7) { corners++; i += 3; }
+  if (E < 0.45 * D && Math.abs(total) > 4) return "circle";
+  if (corners >= 1 && Math.abs(total) < 4) return "zigzag";
+  if (Math.abs(total) > 4.6) return "circle";
+  return null;
+}
+const toWorld = ([x, y]) => [x / view + camX, y / view + camY];
+function inkCast() {
+  const pts = ink.pts.slice(), shape = inkShape(pts), p = player, s = stats(); inkClose();
+  ink.fade = { pts, t: 0.6, ok: !!shape };
+  if (!shape || !canAct()) { p.inkCd = 1.5; floater(p.x, p.y - 90, "The ink smudged", SOFT, 18); if (!st("inkTipSeen")) { player.st.inkTipSeen = 1; toast("Try a circle, a straight line or a zigzag"); } return; }
+  p.inkCd = INK_CD; bump("inkCast");
+  if (shape === "circle") {
+    p.inkWard = Math.round(s.maxHp * 0.35); p.inkWardT = 8; sfx("shield");
+    fx.push({ kind: "ring", x: p.x, y: p.y, r: 120, life: 0.5, max: 0.5, color: INK });
+    for (const f of map.foes) { const dx = f.x - p.x, dy = f.y - p.y, dd = Math.hypot(dx, dy) || 1; if (dd < 120 + f.d.r && !f.d.target && !f.d.boss) { f.kx = dx / dd * 120; f.ky = dy / dd * 120; } }
+    floater(p.x, p.y - 96, "Ink Ward", INK, 22);
+  } else if (shape === "line") {
+    const a = pts[0], b = pts[pts.length - 1], dl = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, ux = (b[0] - a[0]) / dl, uy = (b[1] - a[1]) / dl, len = 640, sx = p.x, sy = p.y - 30;
+    if (ux) p.facing = Math.sign(ux);
+    let n = 0; const dmg = Math.round(s.atk * 4);
+    for (const f of map.foes.slice()) { const rx = f.x - sx, ry = f.y - 30 - sy, t = rx * ux + ry * uy; if (t < -20 || t > len) continue;
+      if (Math.abs(rx * uy - ry * ux) < 46 + f.d.r && seeFoe(f, sx, sy)) { hitFoe(f, dmg, true); n++; } }
+    fx.push({ kind: "lance", x: sx, y: sy, x2: sx + ux * len, y2: sy + uy * len, life: 0.45, max: 0.45 }); shake = Math.max(shake, 5); sfx("shoot");
+    floater(p.x, p.y - 96, n > 1 ? `Ink Lance x${n}` : "Ink Lance", INK, 22);
+  } else {
+    // strike what the zigzag crossed; nothing there, then the closest foes
+    const W = pts.filter((_, i) => i % 2 === 0).map(toWorld), dmg = Math.round(s.atk * 3);
+    let hit = map.foes.filter(f => !f.d.target ? Math.hypot(f.x - p.x, f.y - p.y) < 800 && W.some(([x, y]) => Math.hypot(f.x - x, f.y - 30 - y) < 80 + f.d.r) : W.some(([x, y]) => Math.hypot(f.x - x, f.y - 30 - y) < 80 + f.d.r));
+    if (!hit.length) hit = map.foes.filter(f => Math.hypot(f.x - p.x, f.y - p.y) < 420 && seeFoe(f, p.x, p.y)).sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y)).slice(0, 3);
+    for (const f of hit.slice(0, 6)) { fx.push({ kind: "bolt", x: f.x, y: f.y, life: 0.35, max: 0.35 }); if (!f.d.boss && !f.d.target) f.stunT = Math.max(f.stunT || 0, 0.8); hitFoe(f, dmg, true); }
+    shake = Math.max(shake, 6); sfx("storm");
+    floater(p.x, p.y - 96, hit.length ? `Ink Lightning x${Math.min(6, hit.length)}` : "Ink Lightning", INK, 22);
+  }
+}
+// runs on real time, so the slow motion doesn't slow the clock you draw against
+function inkFrame(dt) {
+  if (ink.fade && (ink.fade.t -= dt) <= 0) ink.fade = null;
+  if (!ink.on) return;
+  if (!canAct() || paused) return inkClose();
+  if ((ink.t -= dt) <= 0) { if (ink.id != null && ink.pts.length > 3) { ink.id = null; inkCast(); } else inkClose(); }
+}
+function inkTick(dt) {
+  const p = player; p.inkCd = Math.max(0, (p.inkCd || 0) - dt);
+  if (p.inkWardT > 0 && (p.inkWardT -= dt) <= 0) p.inkWard = 0;
+  // the first time: stop and show how it works
+  if (p.level >= INK_LV && !p.tut.includes("ink") && window.__started && p.cls && panel.hidden && !cine && !transition && !p.dead && !fighting()) {
+    p.tut.push("ink"); save(); paused = true; skTutPause = true;
+    const fig = d => `<svg viewBox="0 0 60 60" width="52" height="52" aria-hidden="true"><path d="${d}" fill="none" stroke="${INK}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+    openPanel(`<h2>New: Ink spells</h2><p>Tap <b>Ink</b>${desk ? " (key F)" : ""} and the world slows down. Then draw a shape on the screen${desk ? " with the mouse" : " with your finger"}:</p>
+      <div class="list">
+        <div class="item"><div>${fig("M30 8 A22 22 0 1 1 29.9 8")} <b>Circle: Ink Ward.</b><small>Soaks up a third of your health in damage for 8 seconds and pushes enemies back.</small></div></div>
+        <div class="item"><div>${fig("M8 52 L52 8")} <b>Line: Ink Lance.</b><small>Shoots the way you drew and goes through everything in its path.</small></div></div>
+        <div class="item"><div>${fig("M8 12 L50 12 L10 48 L52 48")} <b>Zigzag: Ink Lightning.</b><small>Strikes up to 6 enemies you drew over and stuns them for a moment.</small></div></div>
+      </div><p class="soft">One spell every ${INK_CD} seconds. The game is paused until you tap Got it.</p>
+      <div class="row"><button data-act="close" type="button">Got it</button></div>`);
+  }
+}
+function drawInk() {
+  if (ink.on) {
+    ctx.fillStyle = "rgba(244,236,214,.28)"; ctx.fillRect(0, 0, cssW, cssH);
+    ctx.font = `${Math.round(Math.min(20, cssW / 27))}px ${FONT}`; ctx.textAlign = "center"; ctx.lineWidth = 4; ctx.strokeStyle = PAPER; ctx.fillStyle = INK;
+    const msg = "Draw: circle = Ward, line = Lance, zigzag = Lightning"; ctx.strokeText(msg, cssW / 2, 96); ctx.fillText(msg, cssW / 2, 96);
+    ctx.fillStyle = "rgba(27,27,32,.55)"; ctx.fillRect(cssW / 2 - 90, 108, 180 * Math.max(0, ink.t / INK_TIME), 5);
+  }
+  const P = ink.on ? ink.pts : ink.fade && ink.fade.pts, a = ink.on ? 1 : ink.fade ? ink.fade.t / 0.6 : 0;
+  if (P && P.length > 1 && a > 0) { ctx.globalAlpha = a; ctx.strokeStyle = ink.on || ink.fade.ok ? INK : SOFT; ctx.lineWidth = 7; ctx.lineCap = ctx.lineJoin = "round"; ctx.beginPath(); ctx.moveTo(P[0][0], P[0][1]); for (const q of P) ctx.lineTo(q[0], q[1]); ctx.stroke(); ctx.globalAlpha = 1; ctx.lineCap = ctx.lineJoin = "butt"; }
 }
 // ---------- Achievements and titles: long goals that pay a few gems, and some give a title shown over your head ----------
 const st = k => (player.st && player.st[k]) || 0;
@@ -5736,8 +6202,9 @@ function wolfUpdate(dt) {
   const dx = tx - wolf.x, dy = ty - wolf.y, d = Math.hypot(dx, dy), sp = (f ? 320 : Math.max(260, d * 4)) * dt; // the farther behind, the faster it runs, so it keeps up even with a steed (Lee)
   wolf.moving = d > 8; if (wolf.moving) { const k = Math.min(1, sp / d); wolf.x += dx * k; wolf.y += dy * k; if (Math.abs(dx) > 2) wolf.face = Math.sign(dx); }
   if (f && Math.hypot(f.x - wolf.x, f.y - wolf.y) < f.d.r + 34 && wolf.cd <= 0) {
-    wolf.cd = 1.1; wolf.face = Math.sign(f.x - wolf.x) || wolf.face; wolf.bite = 0.2;
-    hitFoe(f, Math.max(1, Math.round(stats().atk * 0.45 * (1 + 0.12 * tr("pack")) * (0.9 + Math.random() * 0.2))), false, "melee");
+    wolf.cd = player.furyT > 0 && pk("packf") ? 0.55 : 1.1; wolf.face = Math.sign(f.x - wolf.x) || wolf.face; wolf.bite = 0.2;
+    const pb = pwOn("wolf_bite"); if (pb) f.slowT = Math.max(f.slowT || 0, 2);
+    hitFoe(f, Math.max(1, Math.round(stats().atk * 0.45 * (1 + 0.12 * tr("pack")) * (pb ? 1.25 : 1) * (0.9 + Math.random() * 0.2))), false, "melee");
   }
   wolf.bite = Math.max(0, (wolf.bite || 0) - dt);
 }
@@ -6003,23 +6470,27 @@ function hunterSkill(k, s) {
     const [jx, jy] = moveDir(), t = nearestFoe(300); let dx = -p.facing, dy = 0;
     if (jx || jy) { const d = Math.hypot(jx, jy); dx = jx / d; dy = jy / d; } else if (t) { const d = Math.hypot(t.x - p.x, t.y - p.y) || 1; dx = (p.x - t.x) / d; dy = (p.y - t.y) / d; }
     if (dx) p.facing = Math.sign(dx);
+    if (pwOn("leap_trap")) { ptraps.push({ x: p.x, y: p.y + 6, life: 40 }); sfx("clank"); }
     p.dashT = 0.22; p.dashDir = [dx, dy]; p.dashHit = new Set(); p.leap = true; sfx("dodge");
-  } else if (k === "shield") { ptraps.push({ x: p.x, y: p.y + 6, life: 40 }); sfx("clank"); }
-  else if (k === "bomb") { const t = nearestFoe(CLASSES.hunter.range); shootP(aimAt(t), Math.round(s.atk * 1.2), true, "explosive", 820, CLASSES.hunter.range, { boom: { r: 115, dmg: Math.round(s.atk * 2.2), cap: 10 } }); sfx("shoot"); }
+  } else if (k === "shield") { if (pk("twin")) ptraps.push({ x: p.x - 45, y: p.y + 6, life: 40 }, { x: p.x + 45, y: p.y + 6, life: 40 }); else ptraps.push({ x: p.x, y: p.y + 6, life: 40 }); sfx("clank"); }
+  else if (k === "bomb") { const t = nearestFoe(CLASSES.hunter.range); shootP(aimAt(t), Math.round(s.atk * 1.2), true, "explosive", 820, CLASSES.hunter.range, { boom: { r: pk("bang") ? 172 : 115, dmg: Math.round(s.atk * 2.2), cap: 10, cluster: pk("cluster") } }); sfx("shoot"); }
   else if (k === "rally") { p.furyT = 8; sfx("rally"); fx.push({ kind: "ring", x: p.x, y: p.y, r: 80, life: 0.5, max: 0.5, color: "#3f7a3a" }); }
-  else if (k === "storm") { const t = nearestFoe(380), tx = t ? t.x : p.x + p.facing * 200, ty = t ? t.y : p.y; prains.push({ x: tx, y: ty, r: 140, t: 4, tick: 0, dmg: Math.round(s.atk * 0.6) }); sfx("whirl"); }
+  else if (k === "storm") { const t = nearestFoe(380), tx = t ? t.x : p.x + p.facing * 200, ty = t ? t.y : p.y; prains.push({ x: tx, y: ty, r: pk("focus") ? 70 : 140, t: pk("longrain") ? 6 : 4, tick: 0, dmg: Math.round(s.atk * 0.6 * (pk("focus") ? 2 : 1)) }); sfx("whirl"); }
 }
 function mageSkill(k, s) {
   const p = player;
   if (k === "dash") {
     const [jx, jy] = joyDir(); let dx = jx, dy = jy; if (!dx && !dy) dx = p.facing; const d = Math.hypot(dx, dy); dx /= d; dy /= d;
     fx.push({ kind: "ring", x: p.x, y: p.y, r: 40, life: 0.35, max: 0.35, color: "#3b6fb6" });
+    if (pwOn("blink_nova")) { fx.push({ kind: "ring", x: p.x, y: p.y, r: 150, life: 0.4, max: 0.4, color: "#7ac0e0" }); burst(p.x, p.y, 150, Math.round(s.atk * 0.6), 6, f => { if (f.d.boss) f.slowT = 3; else { f.stunT = 2; f.frozen = true; } }); }
     for (let i = 0; i < 22; i++) { if (blocked(map, p.x + dx * 10, p.y + dy * 10, 12)) break; p.x += dx * 10; p.y += dy * 10; }
     fx.push({ kind: "ring", x: p.x, y: p.y, r: 50, life: 0.4, max: 0.4, color: "#7ac0e0" }); sfx("dash");
-  } else if (k === "shield") { p.castT = 0.35; sfx("bomb"); }
-  else if (k === "bomb") { p.barrier = Math.round(s.maxHp * 0.2); p.barrierT = 10; sfx("shield"); }
-  else if (k === "rally") { p.surgeT = 6; p.surgeEnd = true; sfx("rally"); fx.push({ kind: "ring", x: p.x, y: p.y, r: 90, life: 0.6, max: 0.6, color: "#7a5aa6" }); }
-  else if (k === "storm") { const t = nearestFoe(380), tx = t ? t.x : p.x + p.facing * 220, ty = t ? t.y : p.y; pmeteors.push({ x: tx, y: ty, r: 150, t: 1.5, dmg: Math.round(s.atk * 4.5) }); sfx("rumble"); }
+  } else if (k === "shield") { p.castT = pk("quick") ? 0.01 : 0.35; if (pk("quick")) p.acd.shield = Math.max(0, SKILLS.shield.cd - 1); if (pk("pyro")) p.acd.shield = SKILLS.shield.cd + 2; sfx("bomb"); }
+  else if (k === "bomb") { p.barrier = Math.round(s.maxHp * (pk("mshield") ? 0.35 : 0.2)); p.barrierT = 10; sfx("shield"); }
+  else if (k === "rally") { p.surgeT = pk("endless") ? 9 : 6; p.surgeEnd = !pk("clear"); sfx("rally"); fx.push({ kind: "ring", x: p.x, y: p.y, r: 90, life: 0.6, max: 0.6, color: "#7a5aa6" }); }
+  else if (k === "storm") { const t = nearestFoe(380), tx = t ? t.x : p.x + p.facing * 220, ty = t ? t.y : p.y; pmeteors.push({ x: tx, y: ty, r: 150, t: pk("swift") ? 0.8 : 1.5, dmg: Math.round(s.atk * 4.5) });
+    if (pk("shower")) for (const o of [-1, 1]) pmeteors.push({ x: tx + o * 140, y: ty + o * 50, r: 95, t: 1.9, dmg: Math.round(s.atk * 2) });
+    sfx("rumble"); }
 }
 function classTick(dt) {
   const p = player, s = stats();
@@ -6033,10 +6504,15 @@ function classTick(dt) {
     p.manaCd = Math.max(0, (p.manaCd || 0) - dt);
   }
   if (p.castT > 0 && (p.castT -= dt) <= 0) { const t = nearestFoe(CLASSES.mage.range + 40);
-    shootP(aimAt(t), Math.round(s.atk * 3.2), true, "fireball", 520, CLASSES.mage.range + 40, { boom: { r: 80, dmg: Math.round(s.atk * 1.2), cap: 6 } }); sfx("boom"); }
-  if (p.bladeT > 0) { p.bladeT -= dt; if ((p.bladeTick = (p.bladeTick || 0) - dt) <= 0) { p.bladeTick = 0.3; burst(p.x, p.y, 110, Math.round(s.atk * 0.85)); sfx("whirl"); } }
+    const wide = pwOn("fire_wide"), pyro = pk("pyro") ? 1.4 : 1;
+    shootP(aimAt(t), Math.round(s.atk * 3.2 * (wide ? 1.33 : 1) * pyro), true, "fireball", 520, CLASSES.mage.range + 40, { boom: { r: wide ? 160 : 80, dmg: Math.round(s.atk * 1.2 * (wide ? 1.33 : 1) * pyro), cap: wide ? 10 : 6 } }); sfx("boom"); }
+  if (cls() === "mage") { if (p.bWas && !(p.barrier > 0) && pk("bburst")) { fx.push({ kind: "ring", x: p.x, y: p.y, r: 180, life: 0.45, max: 0.45, color: "#7a5aa6" }); sfx("boom"); shake = Math.max(shake, 5); burst(p.x, p.y, 180, Math.round(s.atk * 2), 10); } p.bWas = p.barrier > 0; }
+  if (p.bladeT > 0) { p.bladeT -= dt; if ((p.bladeTick = (p.bladeTick || 0) - dt) <= 0) { p.bladeTick = 0.3; burst(p.x, p.y, 110, Math.round(s.atk * 0.85)); sfx("whirl");
+    if (pk("eye")) for (const f of map.foes) { const dx = p.x - f.x, dy = p.y - f.y, dd = Math.hypot(dx, dy); if (f.d.boss || f.d.target || dd > 280 || dd < 60) continue; move(f, dx / dd * 45, dy / dd * 45, f.d.r); } } }
+  for (const e of pdelay) if ((e.t -= dt) <= 0) e.fn();
+  for (let i = pdelay.length - 1; i >= 0; i--) if (pdelay[i].t <= 0) pdelay.splice(i, 1);
   for (const tr0 of ptraps) { tr0.life -= dt; const f = map.foes.find(f => Math.hypot(f.x - tr0.x, f.y - tr0.y) < 34 + f.d.r * 0.5);
-    if (f) { tr0.life = 0; f.stunT = f.d.boss ? 1 : 3; f.rooted = true; sfx("clank"); floater(f.x, f.y - 70, "Snared!", "#3f7a3a", 20); aggro(f); } }
+    if (f) { tr0.life = 0; f.stunT = f.d.boss ? 1 : 3; f.rooted = true; sfx("clank"); floater(f.x, f.y - 70, "Snared!", "#3f7a3a", 20); aggro(f); if (cls() === "hunter" && pk("spike")) hitFoe(f, Math.round(s.atk * 2), true); } }
   for (let i = ptraps.length - 1; i >= 0; i--) if (ptraps[i].life <= 0) ptraps.splice(i, 1);
   for (const r of prains) { r.t -= dt; if ((r.tick -= dt) <= 0) { r.tick = 0.25; burst(r.x, r.y, r.r, r.dmg, 10); } }
   for (let i = prains.length - 1; i >= 0; i--) if (prains[i].t <= 0) prains.splice(i, 1);
@@ -6112,6 +6588,8 @@ function showClassPick() {
 }
 const pbombs = [];
 function canAct() { return !player.dead && !cine && !transition && !player.ride && !map.vehicle; }
+// a gear power is on when an item that carries it is worn
+const pwOn = k => ["weapon", "head", "feet"].some(sl => { const id = player.gear[sl], it = id && ITEMS[id]; return it && it.power === k && (it.lvl || 0) <= player.level; });
 function useSkill(k) {
   const S = SKILLS[k], p = player;
   if (!canAct()) return;
@@ -6127,18 +6605,25 @@ function useSkill(k) {
     if (!dx && !dy && t) { const d = Math.hypot(t.x - p.x, t.y - p.y) || 1; dx = (t.x - p.x) / d; dy = (t.y - p.y) / d; }
     if (!dx && !dy) dx = p.facing;
     p.dashT = 0.2; p.dashDir = [dx, dy]; p.dashHit = new Set(); p.leap = false; p.facing = Math.sign(dx) || p.facing; sfx("dash");
-  } else if (k === "shield") { p.shieldT = 4; sfx("shield"); }
+    if (pwOn("charge_reset") && p.skillCd > 0) { p.skillCd = 0; floater(p.x, p.y - 90, "Whirl ready!", "#c8642a", 18); }
+  } else if (k === "shield") { p.shieldT = pk("stand") ? 6 : 4; sfx("shield");
+    if (pk("bash")) { fx.push({ kind: "ring", x: p.x, y: p.y, r: 150, life: 0.35, max: 0.35, color: "#4a7ac8" });
+      for (const f of map.foes) { const dx = f.x - p.x, dy = f.y - p.y, dd = Math.hypot(dx, dy) || 1; if (dd > 150 + f.d.r || f.d.target) continue; if (f.d.boss) f.slowT = 2; else { f.stunT = 1.5; f.kx = dx / dd * 60; f.ky = dy / dd * 60; } aggro(f); } } }
   else if (k === "bomb") {
-    fx.push({ kind: "ring", x: p.x, y: p.y, r: 160, life: 0.45, max: 0.45, color: "#7a5a34" }); shake = Math.max(shake, 7); sfx("boom");
-    burst(p.x, p.y, 160, Math.round(s.atk * 1.8), 99, f => f.slowT = 3);
+    const R = pk("quake") ? 240 : 160;
+    fx.push({ kind: "ring", x: p.x, y: p.y, r: R, life: 0.45, max: 0.45, color: "#7a5a34" }); shake = Math.max(shake, 7); sfx("boom");
+    burst(p.x, p.y, R, Math.round(s.atk * 1.8), 99, f => f.slowT = 3);
+    if (pk("after")) pdelay.push({ t: 1, fn: () => { fx.push({ kind: "ring", x: player.x, y: player.y, r: R, life: 0.45, max: 0.45, color: "#7a5a34" }); shake = Math.max(shake, 5); sfx("boom"); burst(player.x, player.y, R, Math.round(stats().atk * 1.2), 99); } });
   } else if (k === "rally") {
-    const m = s.maxHp, h = Math.round(m * 0.25); p.hp = Math.min(m, p.hp + h); p.rallyT = 8; sfx("rally");
+    const m = s.maxHp, h = Math.round(m * (pk("second") ? 0.4 : 0.25)); p.hp = Math.min(m, p.hp + h); p.rallyT = 8; sfx("rally");
+    if (pk("warcry")) for (const f of map.foes) if (!f.d.target && Math.hypot(f.x - p.x, f.y - p.y) < 220 + f.d.r) { if (f.d.boss) f.slowT = 3; else f.stunT = 2; aggro(f); }
     floater(p.x, p.y - 80, `+${h}`, "#2d7a33", 22); fx.push({ kind: "ring", x: p.x, y: p.y, r: 90, life: 0.6, max: 0.6, color: GOLD });
-  } else if (k === "storm") { p.bladeT = 3; p.bladeTick = 0; }
+  } else if (k === "storm") { p.bladeT = pk("eye") ? 4 : 3; p.bladeTick = 0; }
 }
 function skillsUpdate(dt) {
   const p = player, s = stats();
   for (const k in p.acd) p.acd[k] = Math.max(0, p.acd[k] - dt);
+  if (p.shieldT > 0 && cls() === "warrior" && pwOn("wall_heal") && !p.dead) p.hp = Math.min(s.maxHp, p.hp + s.maxHp * 0.25 / 4 * Math.min(dt, p.shieldT));
   p.shieldT = Math.max(0, (p.shieldT || 0) - dt); p.rallyT = Math.max(0, (p.rallyT || 0) - dt);
   p.edgeT = Math.max(0, (p.edgeT || 0) - dt); p.edgeCd = Math.max(0, (p.edgeCd || 0) - dt);
   for (const b of pbombs) {
@@ -6157,6 +6642,7 @@ function dashMove(p, dt) {
   for (const f of [...map.foes]) if (!p.dashHit.has(f) && Math.hypot(f.x - p.x, f.y - p.y) < f.d.r + 40) { p.dashHit.add(f); if (!f.d.boss) f.stunT = 1; hitFoe(f, Math.round(s.atk * 1.6), true); }
 }
 function drawSkillFx(p) {
+  if (p.inkWard > 0) { ctx.strokeStyle = INK; ctx.globalAlpha = 0.5 + 0.2 * Math.sin(clock * 5); ctx.lineWidth = 3.5; ctx.beginPath(); for (let i = 0; i <= 24; i++) { const a = i / 24 * Math.PI * 2, w = 1 + 0.06 * Math.sin(a * 5 + clock * 3); ctx[i ? "lineTo" : "moveTo"](p.x + Math.cos(a) * 40 * w, p.y - 34 + Math.sin(a) * 56 * w); } ctx.stroke(); ctx.globalAlpha = 1; }
   if (p.shieldT > 0) { ctx.strokeStyle = `rgba(74,122,200,${0.5 + 0.3 * Math.sin(clock * 10)})`; ctx.lineWidth = 4; ctx.beginPath(); ctx.ellipse(p.x, p.y - 34, 34, 50, 0, 0, 7); ctx.stroke(); }
   if (p.rallyT > 0) { ctx.fillStyle = "rgba(201,162,39,.8)"; for (let i = 0; i < 3; i++) { const a = clock * 3 + i * 2.1; ctx.beginPath(); ctx.arc(p.x + Math.cos(a) * 30, p.y - 40 + Math.sin(a) * 12, 3, 0, 7); ctx.fill(); } }
   for (const b of pbombs) { ctx.fillStyle = INK; ctx.beginPath(); ctx.arc(b.x, b.y - 10 - b.t * 60, 10, 0, 7); ctx.fill(); ctx.fillStyle = "#e05a2a"; ctx.beginPath(); ctx.arc(b.x + 6, b.y - 20 - b.t * 60, 3, 0, 7); ctx.fill(); }
@@ -6187,6 +6673,7 @@ const NB_ICON = (() => {
     Meteor: "M62 62 m-17 0 a17 17 0 1 0 34 0 a17 17 0 1 0 -34 0 M12 12 L46 46 M30 8 L54 38 M8 30 L38 54",
     Volley: "M12 82 Q46 6 88 64 M80 54 L88 66 L74 68", Stew: "M14 50 H86 Q82 86 50 86 Q18 86 14 50 Z M36 40 Q30 30 38 20 M56 40 Q50 30 58 20",
     Hone: "M14 74 L58 30 L72 44 L28 88 Z M60 22 L84 10 L78 34 M66 18 L72 12 M74 26 L80 20", Arrowhead: "M50 8 L76 50 L58 46 V90 H42 V46 L24 50 Z",
+    Quill: "M84 10 C52 16 32 40 24 74 L18 90 M84 10 C80 40 60 62 30 70 M24 74 L44 50 M58 26 L66 34",
     Relic: "M30 20 H70 L86 40 L50 86 L14 40 Z M14 40 H86 M38 20 L50 40 L62 20", lock: "M30 48 H70 V84 H30 Z M38 48 V32 Q50 16 62 32 V48",
   };
   const cache = {};
@@ -6205,6 +6692,7 @@ const ABIL = {
   potion: { fn: () => drinkPotion(), label: () => "Potion", icon: () => "Potion", cd: p => p.potionCd / 10, count: true },
   mana: { fn: () => drinkMana(), label: () => "Mana", icon: () => "Mana", cd: p => (p.manaCd || 0) / 10, count: true, own: () => (player.bag.mana_potion || 0) + (player.bag.greater_mana || 0) },
   edge: { fn: () => useEdge(), label: () => EDGE_LABEL[cls()], icon: () => EDGE_ICON[cls()], cd: p => nineCd(p), count: true, own: () => nineOwn() },
+  ink: { fn: () => inkOpen(), label: p => p.level < INK_LV ? `Lv ${INK_LV}` : "Ink", icon: p => p.level < INK_LV ? "lock" : "Quill", cd: p => (p.inkCd || 0) / INK_CD },
 };
 // class abilities read SKILLS at call time, so a class change shows its own names and icons
 for (const k of ["dash", "shield", "bomb", "rally", "storm"]) ABIL[k] = { fn: () => useSkill(k), label: p => p.level < SKILLS[k].lv ? `Lv ${SKILLS[k].lv}` : SKILLS[k].short, icon: p => p.level < SKILLS[k].lv ? "lock" : SKILLS[k].short, cd: p => (p.acd[k] || 0) / SKILLS[k].cd };
@@ -6224,6 +6712,8 @@ const abar = { el: document.getElementById("abar"), slots: ["dodge", "whirl", "p
 try { const b = JSON.parse(localStorage.getItem(BAR_KEY)); if (Array.isArray(b) && b.length === 9 && b.every(x => x === null || ABIL[x] || (typeof x === "string" && x.startsWith("item:")))) abar.slots = b; } catch {}
 // older bars: new abilities go into empty slots once
 try { if (localStorage.getItem("lol-bar-v") !== "2") { for (const k in SKILLS) if (!abar.slots.includes(k)) { const i = abar.slots.indexOf(null); if (i >= 0) abar.slots[i] = k; } localStorage.setItem("lol-bar-v", "2"); localStorage.setItem(BAR_KEY, JSON.stringify(abar.slots)); } } catch {}
+// Ink spells get the first empty slot once (key F works either way)
+try { if (localStorage.getItem("lol-bar-ink") !== "1") { const i = abar.slots.indexOf(null); if (i >= 0 && !abar.slots.includes("ink")) abar.slots[i] = "ink"; localStorage.setItem("lol-bar-ink", "1"); localStorage.setItem(BAR_KEY, JSON.stringify(abar.slots)); } } catch {}
 function useSlot(i) { const a = abil(abar.slots[i]); if (a && !cine) a.fn(); }
 function saveBar() { try { localStorage.setItem(BAR_KEY, JSON.stringify(abar.slots)); } catch {} }
 // Lee: one key per potion type. A health item becomes the Potion key and a mana item the Mana key, never one key each
@@ -6299,6 +6789,10 @@ function pad2Hud() {
       for (const e of ["pointercancel", "pointerleave"]) b.addEventListener(e, () => { clearTimeout(skHold); skHold = null; });
       skillcol.appendChild(b);
     }
+    if (p.level >= INK_LV) { const b = document.createElement("button"); b.type = "button"; b.className = "nb inkb"; b.setAttribute("aria-label", "Ink spells. Tap, then draw a shape");
+      b.innerHTML = `<span class="ic">${NB_ICON("Quill")}</span><span class="l">Ink</span><i class="cd"></i>`;
+      b.addEventListener("pointerdown", ev => { ev.preventDefault(); ev.stopPropagation(); if (skPick) return skEditOff(); inkOpen(); });
+      skillcol.appendChild(b); }
     // the first one: stop the game and show how it works (Lee)
     if (skillcol.children.length && !p.tut.includes("skillcol") && window.__started) {
       p.tut.push("skillcol"); save(); const S = SKILLS[skillcol.children[0].dataset.k];
@@ -6316,6 +6810,7 @@ function pad2Hud() {
   if (Math.abs(k - skK) > 0.01) { skK = k; document.body.style.setProperty("--skk", k.toFixed(3)); }
   for (const b of skillcol.children) if (b.dataset.k) b.classList.toggle("nomana", lowMana(b.dataset.k === "whirl" ? WHIRL() : SKILLS[b.dataset.k]));
   for (const b of skillcol.children) if (b.dataset.k && SKILLS[b.dataset.k]) b.querySelector(".cd").style.setProperty("--p", `${Math.min(1, (p.acd[b.dataset.k] || 0) / SKILLS[b.dataset.k].cd) * 100}%`);
+  const ib = skillcol.querySelector(".inkb"); if (ib) { ib.querySelector(".cd").style.setProperty("--p", `${Math.min(1, (p.inkCd || 0) / INK_CD) * 100}%`); ib.classList.toggle("on", ink.on); }
 }
 // Sideways: the items the computer keeps on keys 1-9 (whetstone or arrowheads, greater potions, stew, relics) get their own row
 const itemrow = document.getElementById("itemrow"); let irKey = "";
@@ -6374,6 +6869,7 @@ addEventListener("keydown", ev => {
   if (k === "c") showChar();
   if (k === "r" && bestSteed()) btnRide.click();
   if (k === "y") showAch();
+  if (k === "f") inkOpen();
   if (k === "p") showPets();
   if (k >= "1" && k <= "9" && k.length === 1) useSlot(+k - 1);
 });
@@ -6591,7 +7087,7 @@ function update(dt) {
   if (player.level >= 5 && player.level <= 8 && !player.st.firstOffer && clock > 20 && !fighting() && panel.hidden && !player.dead && !cine && !transition && map.id === "world") showFirstOffer();
   if (player.graceT > 0) player.graceT -= dt; // a moment of safety after getting back up
   if (gpWait) { if (fighting()) gpQuiet = 0; else if ((gpQuiet += dt) > 1.5) { const w = gpWait; gpWait = null; promptEquip(w === true || !isUpgrade(w) ? undefined : w); } }
-  musicTick(dt); ambienceTick(dt); folkTick(dt); keeperTick(dt); penTick(dt); beastTick(dt); mascotTick(dt); chalTick(dt); gatherTick(dt); lessonTick(dt);
+  musicTick(dt); ambienceTick(dt); folkTick(dt); keeperTick(dt); penTick(dt); beastTick(dt); mascotTick(dt); chalTick(dt); gatherTick(dt); lessonTick(dt); riftTick(dt); qxTick(dt); inkTick(dt); heroicTick(dt);
   // Save your spot every few seconds, so a page reload puts you back where you were
   if ((autoSaveT -= dt) <= 0) { autoSaveT = 5; if (window.__started && !player.dead && !transition && !cine && !player.ride && (!map.fall || onFloor(map, player.x, player.y))) save(); }
   for (const e of fx) { e.life -= dt; if (e.kind === "shard") { e.x += e.vx * dt; e.y += e.vy * dt; e.vy += 400 * dt; e.a += dt * 8; } if (e.kind === "text") e.y -= 40 * dt; }
@@ -6618,7 +7114,7 @@ function update(dt) {
     else if (p.dashT > 0) dashMove(p, dt);
     else if (p.dodgeT > 0) { p.dodgeT = Math.max(0, p.dodgeT - dt); move(p, p.dodgeDir[0] * 420 * dt, p.dodgeDir[1] * 420 * dt, 12); }
     else if (jx || jy) {
-      const sp = (p.attackT > 0 && cls() === "warrior" ? 130 : 250) * (riding() ? 1 + STEEDS[bestSteed()].spd / 100 : 1) * (buffOn("feather") ? 1.2 : 1) * (cls() === "hunter" ? 1.1 : 1);
+      const sp = (p.attackT > 0 && cls() === "warrior" ? 130 : 250) * (riding() ? 1 + STEEDS[bestSteed()].spd / 100 : 1) * (buffOn("feather") ? 1.2 : 1) * (cls() === "hunter" ? 1.1 : 1) * (p.furyT > 0 && cls() === "hunter" && pk("haste") ? 1.25 : 1);
       move(p, jx * sp * dt, jy * sp * dt, 12);
       if (Math.abs(jx) > 0.15) p.facing = Math.sign(jx);
       p.walk += dt * 10 * Math.hypot(jx, jy); p.moving = true; p.lastDir = [jx, jy]; p.lastMoveT = clock;
@@ -7297,6 +7793,10 @@ function drawTelegraphs(m) {
       const u = Math.min(1, (mk.t - mk.wind) / 0.12);
       if (mk.style === "splash") { ctx.fillStyle = "rgba(200,235,255,.85)"; ctx.strokeStyle = "#3f7fa6"; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(mk.x, mk.y - 50 * u, 22, 60 * u, 0, 0, 7); ctx.fill(); ctx.stroke(); continue; }
       if (mk.style === "bolt") { ctx.strokeStyle = "#fff6b0"; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(mk.x + 20, mk.y - 400); for (let i = 1; i <= 6; i++) ctx.lineTo(mk.x + (i % 2 ? -18 : 18) * (1 - i / 6), mk.y - 400 + i * 66); ctx.stroke(); ctx.strokeStyle = "#e8d44a"; ctx.lineWidth = 2.5; ctx.stroke(); continue; }
+      const MC = { fire: ["#ffb040", "#c0261e"], ice: ["#e6f4ff", "#5f93c8"], shard: ["#e8dcff", "#6a4ab0"], ink: ["#3a3446", INK] }[mk.style];
+      if (MC) { ctx.fillStyle = MC[0]; ctx.strokeStyle = MC[1]; ctx.lineWidth = 2.5; ctx.beginPath();
+        for (let i = 0; i < 10; i++) { const a = i * 0.628, rr = (i % 2 ? 0.45 : 1) * mk.r * 0.8 * u; ctx.lineTo(mk.x + Math.cos(a) * rr, mk.y + Math.sin(a) * rr * 0.6 - 10 * u); }
+        ctx.closePath(); ctx.fill(); ctx.stroke(); continue; }
       if (mk.style === "rock") { ctx.fillStyle = "#8a7a6a"; ctx.strokeStyle = INK; ctx.lineWidth = 2; for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.arc(mk.x + (i - 1) * 16, mk.y - 6 - (i % 2) * 8, 12, 0, 7); ctx.fill(); ctx.stroke(); } continue; }
       ctx.strokeStyle = "#3a2a18"; ctx.lineWidth = 7; ctx.lineCap = "round";
       for (let i = 0; i < 6; i++) { const a = i * 1.05 + mk.x, bx = mk.x + Math.cos(a) * mk.r * 0.5, by = mk.y + Math.sin(a) * mk.r * 0.3; line(bx, by, bx + Math.cos(a) * 8, by - 50 * u - (i % 2) * 18 * u); }
@@ -8301,9 +8801,18 @@ function drawTarget(f) {
     ctx.strokeText(t1, x, y - 128); ctx.fillText(t1, x, y - 128); ctx.font = `13px ${FONT}`; ctx.fillStyle = SOFT; ctx.strokeText(t2, x, y - 111); ctx.fillText(t2, x, y - 111);
   } else if (close) { ctx.font = `14px ${FONT}`; ctx.textAlign = "center"; ctx.fillStyle = SOFT; ctx.fillText(f.d.name, x, y - 112); }
 }
+function drawMound(f) {
+  const k = 0.5 + 0.5 * Math.sin(clock * 14), r = f.d.r * 0.9;
+  ctx.fillStyle = "#8a7a62"; ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(f.x, f.y, r, r * 0.45, 0, Math.PI, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = "#6a5a46"; for (let i = 0; i < 5; i++) { ctx.beginPath(); ctx.arc(f.x + (i - 2) * r * 0.35, f.y - 6 - ((i + (k > 0.5 ? 1 : 0)) % 2) * 8, 6, 0, 7); ctx.fill(); }
+}
 function drawFoe(f) {
   const d = f.d, art = d.art || f.type; let ink = INK, w = 2.2;
   if (d.target) return drawTarget(f);
+  if (f.burrowT > 0) return drawMound(f);
+  if (d.boss && f.p2 && totemsOf(f).length) { const pu = 0.5 + 0.5 * Math.sin(clock * 6); ctx.strokeStyle = `rgba(59,111,182,${0.35 + 0.4 * pu})`; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.ellipse(f.x, f.y - d.r * (d.scale || 1) * 0.8, d.r * (d.scale || 1) * 1.3, d.r * (d.scale || 1) * 1.5, 0, 0, 7); ctx.stroke();
+    for (const t of totemsOf(f)) { ctx.strokeStyle = `rgba(59,111,182,${0.2 + 0.3 * pu})`; ctx.lineWidth = 2; ctx.setLineDash([8, 8]); line(t.x, t.y - 140, f.x, f.y - 60); ctx.setLineDash([]); } }
   if (f.flash > 0) ink = "#ffffff";
   else if (f.state === "windup" || f.state === "aim") { const k = 1 - f.timer / (f.wmax || 0.5); ink = `rgb(${27 + 190 * k | 0},${27 - 5 * k | 0},${32 - 10 * k | 0})`; w += 2.5 * k; }
   else if (f.enraged) ink = "#7a1a14";
@@ -8680,6 +9189,8 @@ function draw() {
   for (const o of m.props || []) if (inView(o.x, o.y, 100)) items.push([o.y, () => drawProp(o)]);
   for (const o of m.folk || []) if (inView(o.x, o.y, 60)) items.push([o.y, () => drawFolk(o)]);
   for (const f of m.foes) if (inView(f.x, f.y, 80)) items.push([f.y, () => { drawFoe(f); drawFoeIce(f); }]);
+  if (rift && m.id === "world" && inView(rift.x, rift.y, 120)) items.push([rift.y - 40, drawRift]);
+  drawQx(items, inView);
   items.push([p.y, drawPlayer]);
   if (m.id === "home" && homeOn("pool")) { const q = m.rects.find(r => r.hd === "pool"); if (p.x > q.x && p.x < q.x + q.w && p.y > q.y + 16 && p.y < q.y + q.h) items.push([p.y + 0.1, () => { // swimming: water up to the chest
     ctx.save(); ctx.beginPath(); ctx.rect(q.x, q.y, q.w, q.h); ctx.clip(); ctx.fillStyle = "rgba(127,196,224,.85)"; ctx.fillRect(p.x - 40, p.y - 34, 80, 60);
@@ -8717,13 +9228,14 @@ function draw() {
     if (e.kind === "text") { ctx.globalAlpha = a; ctx.font = `${e.size}px ${FONT}`; ctx.textAlign = "center"; ctx.lineWidth = 3; ctx.strokeStyle = PAPER; ctx.strokeText(e.text, e.x, e.y); ctx.fillStyle = e.color; ctx.fillText(e.text, e.x, e.y); }
     else if (e.kind === "shard") { ctx.globalAlpha = a; ctx.strokeStyle = INK; ctx.lineWidth = 2; line(e.x - Math.cos(e.a) * 6, e.y - Math.sin(e.a) * 6, e.x + Math.cos(e.a) * 6, e.y + Math.sin(e.a) * 6); }
     else if (e.kind === "bolt") { ctx.globalAlpha = a; ctx.strokeStyle = "#e8d44a"; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(e.x + 10, e.y - 260); ctx.lineTo(e.x - 12, e.y - 170); ctx.lineTo(e.x + 8, e.y - 110); ctx.lineTo(e.x - 6, e.y - 40); ctx.stroke(); ctx.globalAlpha = 1; }
+    else if (e.kind === "lance") { ctx.globalAlpha = a; ctx.strokeStyle = INK; ctx.lineCap = "round"; ctx.lineWidth = 14 * a + 2; line(e.x, e.y, e.x2, e.y2); ctx.lineWidth = 3; ctx.strokeStyle = PAPER; line(e.x, e.y, e.x2, e.y2); ctx.lineCap = "butt"; }
     else if (e.kind === "ring") { ctx.globalAlpha = a; ctx.strokeStyle = e.color || BLOOD; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(e.x, e.y, e.r * (1.2 - a * 0.2), e.r * 0.45 * (1.2 - a * 0.2), 0, 0, 7); ctx.stroke(); }
     ctx.globalAlpha = 1;
   }
 
   if (m.dungeon) drawDgOver(m);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  drawWeather(); drawNight(); drawChal();
+  drawWeather(); drawNight(); drawChal(); drawInk();
   if (m.dark) drawDark(m);
   else if (m.dungeon && !m.vehicle && !m.bright) {
     const sx = (p.x - camX) * view, sy = (p.y - 40 - camY) * view;
@@ -8859,12 +9371,18 @@ function pshotsUpdate(dt) {
     if (sh.cls && blocked(map, sh.x, sh.y + 30, 2, true)) sh.life = 0;
     for (const f of [...map.foes]) {
       if (Math.hypot(f.x - sh.x, f.y - 10 * (f.d.scale || 1) - sh.y) < f.d.r * (f.d.scale || 1) * 0.75 + 16) {
-        sh.life = 0; hitFoe(f, sh.dmg, sh.crit); sh.hitDone = true;
+        if (sh.hitSet && sh.hitSet.includes(f)) continue;
+        if (sh.pierce > 0) { sh.pierce--; (sh.hitSet ||= []).push(f); } else sh.life = 0;
+        hitFoe(f, sh.dmg, sh.crit); sh.hitDone = true;
+        if (sh.bounce > 0) { let nx = null, nd = 360; for (const o of map.foes) { const dd = Math.hypot(o.x - f.x, o.y - f.y); if (o !== f && o.hp > 0 && !o.d.target && dd < nd) { nd = dd; nx = o; } }
+          if (nx) { const a = Math.atan2(nx.y - 10 - (f.y - 10), nx.x - f.x), sp = Math.hypot(sh.vx, sh.vy); map.pshots.push({ ...sh, hitSet: [f], x: f.x + Math.cos(a) * (f.d.r + 20), y: f.y - 10 + Math.sin(a) * (f.d.r + 20), vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0.6, bounce: sh.bounce - 1, dmg: Math.round(sh.dmg * 0.8), hitDone: false }); } }
         fx.push({ kind: "ring", x: sh.x, y: sh.y + 20, r: 22, life: 0.3, max: 0.3, color: sh.kind === "bolt" ? "#e8d44a" : "#6a6a70" }); break;
       }
     }
   }
-  for (const sh of map.pshots) if (sh.life <= 0 && sh.boom && !sh.boomed) { sh.boomed = true; const b = sh.boom; fx.push({ kind: "ring", x: sh.x, y: sh.y + 30, r: b.r, life: 0.4, max: 0.4, color: sh.kind === "fireball" ? "#e0602a" : "#c0392b" }); sfx("boom"); shake = Math.max(shake, 5); burst(sh.x, sh.y + 30, b.r, b.dmg, b.cap); }
+  for (const sh of map.pshots) if (sh.life <= 0 && sh.boom && !sh.boomed) { sh.boomed = true; const b = sh.boom; fx.push({ kind: "ring", x: sh.x, y: sh.y + 30, r: b.r, life: 0.4, max: 0.4, color: sh.kind === "fireball" ? "#e0602a" : "#c0392b" }); sfx("boom"); shake = Math.max(shake, 5); burst(sh.x, sh.y + 30, b.r, b.dmg, b.cap);
+    if (b.cluster) for (let i = 0; i < 3; i++) { const a = i * 2.1 + Math.random(), x = sh.x + Math.cos(a) * 90, y = sh.y + 30 + Math.sin(a) * 60;
+      pdelay.push({ t: 0.25 + i * 0.15, fn: () => { fx.push({ kind: "ring", x, y, r: 70, life: 0.3, max: 0.3, color: "#c0392b" }); sfx("boom"); burst(x, y, 70, Math.round(b.dmg * 0.45), 5); } }); } }
   map.pshots = map.pshots.filter(sh => sh.life > 0);
 }
 // Whirlpools pull you in and spin you around; the middle hurts
@@ -9318,6 +9836,7 @@ function drawMini() {
     mctx.fillStyle = th[1]; for (const f of map.tiles ? map.rooms : map.floors) mctx.fillRect(ox + f.x * k, oy + f.y * k, f.w * k, f.h * k);
     mctx.fillStyle = "#191628"; for (const e of map.ellipses) { mctx.beginPath(); mctx.ellipse(ox + e.x * k, oy + e.y * k, e.rx * k, e.ry * k, 0, 0, 7); mctx.fill(); }
     for (const o of map.objs) if (o.lantern) { mctx.fillStyle = o.lit ? GOLD : "#55554a"; mctx.fillRect(ox + o.x * k - 2, oy + o.y * k - 2, 4, 4); }
+    if (rift && map.id === "world") { mctx.fillStyle = "#7a5aa6"; mctx.beginPath(); mctx.arc(ox + rift.x * k, oy + rift.y * k, 5 + Math.sin(clock * 6), 0, 7); mctx.fill(); }
     mctx.fillStyle = BLOOD; for (const f of map.foes) if (f.d.boss) { mctx.beginPath(); mctx.arc(ox + f.x * k, oy + f.y * k, 3.5, 0, 7); mctx.fill(); }
     mctx.fillStyle = GOLD; mctx.beginPath(); mctx.arc(ox + player.x * k, oy + player.y * k, 4.5, 0, 7); mctx.fill();
     return;
@@ -9410,7 +9929,7 @@ function frame(now) {
   // The iPhone app doesn't always send a resize when the phone turns (Lee saw a stretched, zoomed picture): catch it here
   if (innerWidth !== cssW || innerHeight !== cssH) dispatchEvent(new Event("resize"));
   const dt = Math.max(0, Math.min((now - last) / 1000, 0.05)); last = now;
-  update(dt); if (!paused && !cine) buffUpdate(dt); tutUpdate(); turnTick(); draw(); drawMini(); drawDial(); drawHud();
+  inkFrame(dt); update(ink.on ? dt * 0.3 : dt); if (!paused && !cine) buffUpdate(dt); tutUpdate(); turnTick(); draw(); drawMini(); drawDial(); drawHud();
   requestAnimationFrame(frame);
 }
 // =====================================================================
@@ -9469,7 +9988,7 @@ for (const ev of ["pointerdown", "touchstart"]) document.getElementById("coach")
 resize(); renderTracker();
 if (!QUESTS.some(q => quests[q.id])) setTimeout(() => banner("Line of Legends", "Talk to Elder Quill by the village well"), 3000);
 setInterval(save, 10000);
-window.__game = { grantRelic, showCredits, iapBuy, iapGrant, showWares, showStore, showFirstOffer, weekNo, tryDye, tryPetOutfit, QUESTS, npcById, hurtPlayer, addMat, hullArmor, recArmor, showLooks, useEdge, showWolfName, get wolf() { return wolf; }, stats, showChal, get chal() { return chal; }, setNight: v => { nightForce = v; }, W_MASCOTS, talk, RESCUES, questGroups, openCage, craft: { gather, gatherTap, finishGather, nearTree, matCount, pouchCap, RECIPES, CRAFTERS, showCraft, CRAFT_SPOTS, startLesson, matDrop, upItem, get lesson() { return lesson; } }, STONES, stoneCount, showClassPick, CLASSES, get cls() { return cls(); }, showMap, showChar, sfx, useSkill, get players() { return players; }, hitFoe, keepOpen, ROWS, addItem, toast, pickTrack, get curTrack() { return curTrack; }, RELICS, useRelic, get tip() { return tip; }, get bannerTimer() { return bannerTimer; }, get zoneId() { return zoneId; }, dodge, startRide, DG, DGL, startReveal, setDg, hollow, startHollow, HOLLOW, HOLLOW_IN, resetDungeon, riding, player, quests, MAPS, get map() { return map; }, stats, attack, talk, interact, closePanel, goTo, found, xpToNext, gainXp, ITEMS, temple, get cine() { return cine; }, startRise, resetTemple, showTalents, talentPoints, FOES, P, LAKE, MAINLAND, ROOMS, TEMPLE_IN, QUESTS, northOpen, spawnAt,
+window.__game = { skill, PICKS, QX, ink, inkOpen, inkShape, inkCast, get cam() { return [camX, camY, view]; }, get clock() { return clock; }, get escort() { return escort; }, get wagon() { return wagon; }, heroicAsk, heroicDef, get rift() { return rift; }, setRiftWait: v => { riftWait = v; }, grantRelic, showCredits, iapBuy, iapGrant, showWares, showStore, showFirstOffer, weekNo, tryDye, tryPetOutfit, QUESTS, npcById, hurtPlayer, addMat, hullArmor, recArmor, showLooks, useEdge, showWolfName, get wolf() { return wolf; }, stats, showChal, get chal() { return chal; }, setNight: v => { nightForce = v; }, W_MASCOTS, talk, RESCUES, questGroups, openCage, craft: { gather, gatherTap, finishGather, nearTree, matCount, pouchCap, RECIPES, CRAFTERS, showCraft, CRAFT_SPOTS, startLesson, matDrop, upItem, get lesson() { return lesson; } }, STONES, stoneCount, showClassPick, CLASSES, get cls() { return cls(); }, showMap, showChar, sfx, useSkill, get players() { return players; }, hitFoe, keepOpen, ROWS, addItem, toast, pickTrack, get curTrack() { return curTrack; }, RELICS, useRelic, get tip() { return tip; }, get bannerTimer() { return bannerTimer; }, get zoneId() { return zoneId; }, dodge, startRide, DG, DGL, startReveal, setDg, hollow, startHollow, HOLLOW, HOLLOW_IN, resetDungeon, riding, player, quests, MAPS, get map() { return map; }, stats, attack, talk, interact, closePanel, goTo, found, xpToNext, gainXp, ITEMS, temple, get cine() { return cine; }, startRise, resetTemple, showTalents, talentPoints, FOES, P, LAKE, MAINLAND, ROOMS, TEMPLE_IN, QUESTS, northOpen, spawnAt,
   // Draws the hero in a given outfit (used to render the item gallery)
   drawHero(x, y, gear, level, scale) { const g0 = player.gear, l0 = player.level; player.gear = gear; player.level = level;
     const o = heroLook(); o.scale = scale; o.moving = false; o.swing = 0; o.ink = INK; stickFigure(x, y, o); player.gear = g0; player.level = l0; } };
