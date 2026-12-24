@@ -5460,7 +5460,7 @@ function showBag(confirmReset, tab) {
   const s = stats(), g = player.gear, mats = bagTab === "mats";
   const slot = (k, label) => `<div>${g[k] ? itName(g[k]) : "Empty"}<span>${label}</span></div>`;
   const items = Object.entries(player.bag).filter(([id, n]) => n > 0 && !ITEMS[id].mat === !mats).sort((a, b) => mats ? (ITEMS[a[0]].mat > ITEMS[b[0]].mat ? 1 : ITEMS[a[0]].mat < ITEMS[b[0]].mat ? -1 : (ITEMS[a[0]].tier || 0) - (ITEMS[b[0]].tier || 0)) : 0);
-  openPanel(`<h2>Bag <small class="soft" style="font-size:13px;float:right">Version ${GAME_VER}</small></h2>
+  openPanel(`<h2>Bag <small class="soft" style="font-size:13px;float:right">Version ${GAME_VER}${window.LOL_RELEASE ? "" : ' <button type="button" data-act="tester" style="font-size:12px;padding:1px 6px">Tester</button>'}</small></h2>
     <p class="soft">Level ${player.level} &middot; Attack ${s.atk} &middot; Armor ${s.def} &middot; Health ${s.maxHp} &middot; ${player.coins} coins &middot; <span class="gem">&#9670; ${player.gems} gems</span></p>
     ${buffList() ? `<p class="coins">Active: ${buffList()}</p>` : ""}
     <div class="slots">${slot("weapon", "Weapon")}${slot("head", "Head")}${slot("body", "Body")}${slot("hands", "Hands")}${slot("feet", "Feet")}</div>
@@ -5476,6 +5476,7 @@ function showBag(confirmReset, tab) {
         : `${ITEMS[id].slot ? `<button type="button" data-act="equip" data-arg="${id}" ${ITEMS[id].lvl > player.level ? "disabled" : ""}>${ITEMS[id].lvl > player.level ? "Lv " + ITEMS[id].lvl : "Equip"}</button>` : ""}${questKeeps(id) ? "" : `<button type="button" class="dropq" data-act="drop" data-arg="${id}">Drop</button>`}`}</div>`).join("") : `<p class="soft">${mats ? "No materials yet." : "Nothing in your bag yet."}</p>`}</div>
     <div class="row">${Object.keys(player.bag).some(isUpgrade) ? '<button type="button" data-act="best">Equip best</button>' : ""}<button type="button" data-act="talents">Talents${talentPoints() > 0 ? ` (${talentPoints()})` : ""}</button><button type="button" data-act="pets">Pets${desk ? " (P)" : ""}</button><button type="button" data-act="ach">Achievements${desk ? " (Y)" : ""}</button><button type="button" data-act="dyes">Dyes</button><button type="button" data-act="store">Store</button><button type="button" data-act="savenow">Save</button><button type="button" data-act="about">About</button><button type="button" data-act="heroes">Heroes</button><button type="button" data-act="reset">${confirmReset ? "Tap again to erase your hero" : "Start over"}</button><button data-act="close" type="button">Close</button></div>`,
     {
+      tester: () => { closePanel(); openTester(); },
       use: id => { useRelic(id); showBag(); }, btab: t => { dropAsk = null; showBag(false, t); }, eat: id => { eatBuff(id); showBag(); },
       mana: id => { drinkMana(id); showBag(); },
       edge: id => { useEdge(id); showBag(); },
@@ -5688,7 +5689,7 @@ function showStore() {
 const SHOP_TABS = [["mount", "Steeds"], ["coat", "Coats"], ["weapon", "Weapons"], ["head", "Head"], ["body", "Body"], ["hands", "Hands"], ["feet", "Feet"], ["use", "Potions"], ["dye", "Dyes"], ["recipe", "Patterns"], ["sell", "Sell"], ["forge", "Forge"]];
 const shopCat = id => ITEMS[id].slot || (ITEMS[id].scroll ? "recipe" : ITEMS[id].dye ? "dye" : ITEMS[id].mount ? "mount" : ITEMS[id].coat ? "coat" : "use");
 let shopTab = {};
-const GAME_VER = 134; // shown in the Bag so Lee can tell which version the phone has
+const GAME_VER = 135; // shown in the Bag so Lee can tell which version the phone has
 // Sell all (Lee): every spare gear piece in the bag; never worn gear, quest items, materials or blueprints
 let sellAllAsk = false;
 const sellGear = () => Object.entries(player.bag).filter(([id, c]) => c > 0 && ITEMS[id].slot && !ITEMS[id].quest && !questKeeps(id));
@@ -6942,8 +6943,15 @@ let testTaps = [], testLast = 0;
 const testTap = () => {
   const t = performance.now(); if (t - testLast < 150) return; testLast = t; // one tap can send pointerup, touchend and click
   testTaps = [...testTaps.filter(x => t - x < 3000), t];
-  if (testTaps.length < 5 || !panel.hidden || cine || window.LOL_RELEASE) return; // the App Store build has no tester tools (free gems)
+  // v135: say what's happening, so a tap that doesn't land is easy to tell from a copy with the tools turned off
+  if (testTaps.length === 3 && panel.hidden && !cine) toast("2 more taps for tester tools");
+  if (testTaps.length < 5 || !panel.hidden || cine) return;
   testTaps = [];
+  if (window.LOL_RELEASE) return toast("Tester tools are off in App Store copies"); // the App Store build has no tester tools (free gems)
+  openTester();
+};
+// Also in the Bag: the version number is a Tester button in TestFlight and on the play site
+function openTester() {
   openPanel(`<h2>Tester tools</h2><p class="soft">For testing the game. This changes your hero.</p>
     <div class="list"><div class="item"><div>Jump to level 7<small>One kill away from level 8, to see the Drowned Temple rise</small></div><button type="button" data-act="lv7">Go</button></div>
       <div class="item"><div>Watch a dungeon appear<small>Puts you one kill below its level, in the best gear for that level, next to where it appears</small></div><div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">${[["hollow", "Hollow 12"], ...DGL.map(g => [g.id, `${g.name.replace(/^The /, "").split(" ")[0]} ${g.lv}`])].map(([id, l]) => `<button type="button" data-act="pre" data-arg="${id}">${l}</button>`).join("")}</div></div>
