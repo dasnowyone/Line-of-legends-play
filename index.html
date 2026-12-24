@@ -5688,7 +5688,7 @@ function showStore() {
 const SHOP_TABS = [["mount", "Steeds"], ["coat", "Coats"], ["weapon", "Weapons"], ["head", "Head"], ["body", "Body"], ["hands", "Hands"], ["feet", "Feet"], ["use", "Potions"], ["dye", "Dyes"], ["recipe", "Patterns"], ["sell", "Sell"], ["forge", "Forge"]];
 const shopCat = id => ITEMS[id].slot || (ITEMS[id].scroll ? "recipe" : ITEMS[id].dye ? "dye" : ITEMS[id].mount ? "mount" : ITEMS[id].coat ? "coat" : "use");
 let shopTab = {};
-const GAME_VER = 133; // shown in the Bag so Lee can tell which version the phone has
+const GAME_VER = 134; // shown in the Bag so Lee can tell which version the phone has
 // Sell all (Lee): every spare gear piece in the bag; never worn gear, quest items, materials or blueprints
 let sellAllAsk = false;
 const sellGear = () => Object.entries(player.bag).filter(([id, c]) => c > 0 && ITEMS[id].slot && !ITEMS[id].quest && !questKeeps(id));
@@ -6937,9 +6937,11 @@ const openStones = () => { if (performance.now() - dialAt < 600) return; dialAt 
 };
 tapOn(dialEl, openStones);
 // Tester shortcut: tap the health box 5 times quickly
-let testTaps = [];
-document.getElementById("hud").addEventListener("click", () => {
-  testTaps = [...testTaps.filter(t => clock - t < 3), clock];
+// Lee (v134): on the iPhone app a tap on the health box never sent "click", so the box now counts the touch itself, on the real clock
+let testTaps = [], testLast = 0;
+const testTap = () => {
+  const t = performance.now(); if (t - testLast < 150) return; testLast = t; // one tap can send pointerup, touchend and click
+  testTaps = [...testTaps.filter(x => t - x < 3000), t];
   if (testTaps.length < 5 || !panel.hidden || cine || window.LOL_RELEASE) return; // the App Store build has no tester tools (free gems)
   testTaps = [];
   openPanel(`<h2>Tester tools</h2><p class="soft">For testing the game. This changes your hero.</p>
@@ -7023,7 +7025,10 @@ document.getElementById("hud").addEventListener("click", () => {
         }
         player.bag.greater_potion = (player.bag.greater_potion || 0) + 5; player.hp = stats().maxHp;
         save(); closePanel(); banner("Geared up!", Object.values(player.gear).map(id => ITEMS[id].name).join(", ")); } });
-});
+};
+{ const hud = document.getElementById("hud");
+  hud.addEventListener("pointerup", ev => { if (ev.pointerType !== "mouse") testTap(); });
+  hud.addEventListener("touchend", testTap, { passive: true }); hud.addEventListener("click", testTap); }
 document.addEventListener("contextmenu", ev => ev.preventDefault());
 
 // =====================================================================

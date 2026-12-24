@@ -56,9 +56,22 @@ public class SaveVaultPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     // TestFlight installs carry a sandbox receipt; App Store installs do not. The game keeps tester tools for TestFlight only.
+    // On iOS 16 and later Apple's own app record says which it is, so that is asked too (v134)
     @objc func env(_ call: CAPPluginCall) {
-        let testflight = Bundle.main.appStoreReceiptURL?.lastPathComponent == "sandboxReceipt"
-        call.resolve(["testflight": testflight])
+        let receipt = Bundle.main.appStoreReceiptURL?.lastPathComponent == "sandboxReceipt"
+        if #available(iOS 16.0, *) {
+            Task {
+                var sandbox = false
+                if let result = try? await AppTransaction.shared {
+                    switch result {
+                    case .verified(let t), .unverified(let t, _): sandbox = t.environment == .sandbox || t.environment == .xcode
+                    }
+                }
+                call.resolve(["testflight": receipt || sandbox])
+            }
+        } else {
+            call.resolve(["testflight": receipt])
+        }
     }
 }
 
