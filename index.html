@@ -559,6 +559,30 @@ const ITEMS = {
   barbed_arrows: { name: "Barbed Arrowheads", price: 140, edge: 0.08, edgeCls: "hunter", lvl: 15, desc: "15 seconds: 8% more attack, and your wolf bites harder too, level 15+. For hunters" },
   stew: { name: "Inn Stew", price: 12, heal: 0.25, desc: "Restores 25% health" },
 };
+// v141 (playtest): new gear came only every 8 to 10 levels, and no regular weapon came after level 40. Tempered armor sits halfway between
+// two tiers, five levels after the plain piece, and two new weapons arrive at 44 and 48. They come from shops and drops, and crafting ignores them
+// v141 (playtest): a new hero now starts with the weapon and look shown on the class card
+Object.assign(ITEMS, {
+  squire_helm: { name: "Squire's Helm", slot: "head", def: 2, lvl: 1, look: { hat: "helm", color: "#9aa0aa" } },
+  scout_hood: { name: "Scout's Hood", slot: "head", def: 2, lvl: 1, look: { hat: "hood", color: "#3f7a3a" } },
+  novice_hat: { name: "Novice's Hat", slot: "head", def: 2, lvl: 1, look: { hat: "cone", color: "#3b6fb6" } },
+  squire_tunic: { name: "Squire's Tunic", slot: "body", def: 3, hp: 10, lvl: 1, look: { color: "#a0503a", belt: true, chain: true } },
+  scout_tunic: { name: "Scout's Tunic", slot: "body", def: 3, hp: 10, lvl: 1, look: { color: "#3f7a3a", belt: true, long: true } },
+  novice_robe: { name: "Novice's Robe", slot: "body", def: 3, hp: 10, lvl: 1, look: { color: "#3b6fb6", robe: true, belt: true, long: true } },
+});
+const STARTER = { warrior: ["squire_helm", "squire_tunic"], hunter: ["scout_hood", "scout_tunic"], mage: ["novice_hat", "novice_robe"] };
+const TEMPERED = [];
+{
+  const NEXT = { mithril: "tidesteel", tidesteel: "dragon", dragon: "inkforged" };
+  for (const fam of ["mithril", "tidesteel", "dragon", "inkforged"]) for (const id of Object.keys(ITEMS).filter(k => k.startsWith(fam + "_") && ITEMS[k].slot && ITEMS[k].slot !== "weapon")) {
+    const w = ITEMS[id], nx = NEXT[fam] && Object.keys(ITEMS).find(k => k.startsWith(NEXT[fam] + "_") && ITEMS[k].slot === w.slot);
+    const mid = (a, b) => Math.round(nx ? (a + (ITEMS[nx][b] || 0)) / 2 : a * 1.18);
+    ITEMS[id + "_t"] = { name: "Tempered " + w.name, slot: w.slot, def: mid(w.def, "def"), hp: mid(w.hp || 0, "hp"), lvl: Math.min(50, w.lvl + 5), tier: w.tier, nocraft: true, look: { ...w.look } };
+    TEMPERED.push(id + "_t");
+  }
+  ITEMS.inkforged_warblade = { name: "Inkforged Warblade", slot: "weapon", atk: 158, reach: 14, lvl: 44, tier: 5, nocraft: true, look: { kind: "blade", len: 54, width: 5, color: "#1b1b20", glow: "#c25a70", guard: GOLD } };
+  ITEMS.unwritten_blade = { name: "Unwritten Greatblade", slot: "weapon", atk: 176, reach: 16, lvl: 48, tier: 5, nocraft: true, look: { kind: "blade", len: 58, width: 6, color: "#f3e3e6", glow: "#c25a70", guard: GOLD } };
+}
 const BASE_LOOKS = {
   wooden_sword: { kind: "blade", len: 24, color: "#8a6238", width: 3.5 }, iron_sword: { kind: "blade", len: 32, color: "#8d939c" }, steel_sword: { kind: "blade", len: 40, color: "#c4cad3", guard: GOLD },
   hunter_spear: { kind: "spear" }, inkfang_blade: { kind: "blade", len: 46, color: "#1b1b20", glow: RARE, guard: GOLD },
@@ -589,12 +613,14 @@ for (const id of ["inkfang_blade", "warden_helm", "warden_plate", "warden_gauntl
     [["frost_helm", "frost_plate", "frost_gauntlets", "frost_greaves"], "Frostbound", "Frostbound", "#6fb7d9", "#8fd3f0", "#e8f7ff"],
   ];
   const NOUN = { hunter: { head: "Hood", body: "Jerkin", hands: "Bracers", feet: "Boots" }, mage: { head: "Hat", body: "Robe", hands: "Wraps", feet: "Slippers" } };
+  for (const f of FAM) for (const r of [...f[0]]) if (ITEMS[r + "_t"]) f[0].push(r + "_t");
   for (const [refs, hn, mn, hc, mc, trim] of FAM) for (const ref of refs) {
     const w = ITEMS[ref], t = w.tier || Math.min(5, Math.floor(w.lvl / 10) + 1), sl = w.slot, base = { slot: sl, lvl: w.lvl, tier: w.tier, rare: w.rare, premium: w.premium, set: w.set, base: ref };
     const hl = sl === "head" ? { hat: "hood", color: hc } : sl === "body" ? { color: hc, belt: true, long: true, studs: hn === "Studded", trim } : { color: hc };
     const ml = sl === "head" ? { hat: "cone", color: mc } : sl === "body" ? { color: mc, robe: true, belt: true, trim: trim || "#e8e2cf" } : { color: mc };
     ITEMS["h_" + ref] = { ...base, cls: "hunter", name: `${hn} ${NOUN.hunter[sl]}`, def: Math.round(w.def * 0.85), hp: Math.round((w.hp || 0) * 0.9), spd: 2 + t, look: hl };
     ITEMS["m_" + ref] = { ...base, cls: "mage", name: `${mn} ${NOUN.mage[sl]}`, def: Math.round(w.def * 0.7), hp: Math.round((w.hp || 0) * 0.85), mp: Math.round(6 + w.lvl * 0.9), pow: 2 + t, look: ml };
+    if (w.nocraft) for (const c of ["h_", "m_"]) { ITEMS[c + ref].nocraft = true; ITEMS[c + ref].name = "Tempered " + ITEMS[c + ref].name; }
   }
   // Bows and crossbows for Hunters, wands and staves for Mages, at the same levels and attack as the Warrior's weapons
   const W = (cls, id, name, lvl, atk, kind, color, x) => { ITEMS[id] = { name, slot: "weapon", cls, atk, lvl, look: { kind, color, glow: x && x.glow }, ...x }; delete ITEMS[id].glow; };
@@ -628,6 +654,10 @@ for (const id of ["inkfang_blade", "warden_helm", "warden_plate", "warden_gauntl
   W("mage", "m_ember_wand", "Emberglass Wand", 30, 104, "wand", "#c0502a", { tier: 4, glow: "#f2b134" });
   W("mage", "m_dragon_staff", "Dragonheart Staff", 37, 122, "staff", "#9a3a2a", { mp: 55, tier: 4, glow: "#e0662a" });
   W("mage", "m_ink_staff", "Inkwoven Staff", 40, 140, "staff", "#141018", { mp: 70, tier: 5, glow: GOLD });
+  W("hunter", "h_inkforged_warblade", "Inkshadow Recurve", 44, 158, "bow", "#1b1b20", { range: 30, spd: 4, tier: 5, nocraft: true, base: "inkforged_warblade", glow: "#c25a70" });
+  W("hunter", "h_unwritten_blade", "Unwritten Longbow", 48, 176, "longbow", "#f3e3e6", { range: 40, tier: 5, nocraft: true, base: "unwritten_blade", glow: "#c25a70" });
+  W("mage", "m_inkforged_warblade", "Inkwoven Wand", 44, 158, "wand", "#1b1b20", { spd: 6, mp: 40, tier: 5, nocraft: true, base: "inkforged_warblade", glow: "#c25a70" });
+  W("mage", "m_unwritten_blade", "Unwritten Staff", 48, 176, "staff", "#f3e3e6", { mp: 85, tier: 5, nocraft: true, base: "unwritten_blade", glow: "#c25a70" });
   W("mage", "m_inkfang_blade", "Inkfang Staff", 9, 34, "staff", "#1b1b20", { mp: 25, rare: true, set: "warden", base: "inkfang_blade", glow: RARE });
   W("mage", "m_coral_trident", "Coral Staff", 10, 34, "staff", "#f2a3a0", { mp: 25, set: "tide", base: "coral_trident", glow: "#2f7a86" });
   W("mage", "m_ember_blade", "Ember Wand", 5, 18, "wand", "#d9622b", { premium: "ember", base: "ember_blade", glow: "#f2b134" });
@@ -712,7 +742,7 @@ const CRAFT_SETS = [null, ["Ironheart", "#6d737c", "#c27a3a"], ["Moonsilver", "#
   const tierOf = it => it.tier || Math.min(5, Math.floor(it.lvl / 10) + 1);
   const val = it => (it.atk || 0) * 2 + (it.def || 0) * 3 + (it.hp || 0) / 5 + Math.max(0, it.spd || 0) * 0.8 + (it.mp || 0) / 2 + (it.pow || 0) * 2;
   for (let t = 1; t <= 5; t++) for (const c of ["warrior", "hunter", "mage"]) for (const s of ["weapon", "head", "body", "hands", "feet"]) {
-    const pool = Object.values(ITEMS).filter(it => it.slot === s && it.cls === c && tierOf(it) === t && !it.premium && !it.rare && !it.set && !it.crafted);
+    const pool = Object.values(ITEMS).filter(it => it.slot === s && it.cls === c && tierOf(it) === t && !it.premium && !it.rare && !it.set && !it.crafted && !it.nocraft);
     if (!pool.length) continue;
     const top = pool.sort((a, b) => b.lvl - a.lvl || val(b) - val(a))[0], [set, col, trim] = CRAFT_SETS[t], base = `cr${t}_${s}`, id = c === "warrior" ? base : c[0] + "_" + base;
     // From tier 3 on the crafted piece is clearly better, about 25% (Lee); every crafted body comes with a cape in its set colors
@@ -905,6 +935,8 @@ mkFoe("thorn_witch", "The Thorn Witch", 15, "human", { boss: true, look: HUM("rg
 mkFoe("bog_slime", "Bog Slime", 16, "slime", { fill: "#7a8f4a", speed: 85, r: 20, hpK: 1.3 });
 mkFoe("mire_crab", "Mire Crab", 17, "crab", { fill: "#5f7a4a", speed: 90, r: 22, hpK: 1.4 });
 mkFoe("runner", "Map Runner", 12, "human", { look: HUM("rgba(110,96,70,.94)", "hood", "#5a4a2a", null), speed: 200, r: 15, hpK: 1.2, atkK: 0.3, flee: true });
+mkFoe("cinder_thief", "Banner Thief", 33, "human", { look: HUM("rgba(150,70,50,.94)", "hood", "#5a2a1a", null), speed: 215, r: 15, hpK: 2.5, atkK: 0.3, flee: true });
+mkFoe("page_thief", "Map Dasher", 47, "human", { look: HUM("rgba(217,138,154,.92)", "bandana", "#c25a70", null), speed: 225, r: 15, hpK: 2.5, atkK: 0.3, flee: true });
 mkFoe("leech", "Fen Leech", 18, "eel", { fill: "#6a4a3a", speed: 225, r: 16, hpK: 0.8 });
 mkFoe("bog_hexer", "Bog Hexer", 19, "human", { look: HUM("rgba(86,96,58,.92)", "hood", "#3a4228", "staff", { glow: "#9bd04a" }), ranged: CAST("acid", 260), r: 16, hpK: 0.8 });
 mkFoe("elite_slime", "Grandmother Gloop", 19, "slime", { base: "bog_slime", elite: true, scale: 1.8, fill: "#5f7a3a", speed: 90, r: 34, throws: { range: 330, speed: 260, cd: 2.4, kind: "acid", fan: 3 } });
@@ -956,6 +988,11 @@ mkFoe("rubber_knight", "Rubber Knight", 48, "human", { look: HUM("rgba(217,138,1
 mkFoe("eraser_hound", "Eraser Hound", 49, "wolf", { line: "#c25a70", speed: 215, r: 20 });
 mkFoe("elite_eraser", "Pinkslab the Unwritten", 49, "eraser", { base: "eraser_grunt", elite: true, scale: 1.8, fill: "#d9707f", speed: 140, r: 34 });
 mkFoe("erasmus", "Erasmus, Herald of the Eraser King", 50, "eraser", { boss: true, scale: 2.5, fill: "#f0b8c4", speed: 110, r: 44, throws: BOSSTHROW("ink", 7, 360) });
+// v141 (playtest): world bosses fell in 4 to 11 seconds, before their second phase could show. They now have far more health and give more for the longer fight
+const WORLD_BOSS_HP = { chief: 2.2, king: 2, thorn_witch: 2, king_gloop: 5, colossus: 5, avalanche: 5, pyrax: 5, behemoth: 5, tyrant: 5, erasmus: 5, wk_rime: 2, wk_cinder: 2, wk_prism: 1.6, wk_blot: 2 };
+for (const [id, k] of Object.entries(WORLD_BOSS_HP)) { const d = FOES[id]; d.hp = Math.round(d.hp * k); d.xp = Math.round(d.xp * (1 + k) / 2); d.coins = d.coins.map(c => Math.round(c * (1 + k) / 2)); d.worldBoss = true; }
+// v141 (playtest): dungeon final bosses died too fast for ranged heroes to see their second phase. More health, and the second phase starts at 65%
+for (const id of ["rootheart", "serpent", "drillmaw", "roc", "wyrm", "double"]) FOES[id].hp = Math.round(FOES[id].hp * 1.4);
 // Rushers sprint at hunters and mages and fight up close. Warded foes shrug off arrows and spells: hit them with steel (Lee)
 const RUSH = (id, name, lv, look, o) => mkFoe(id, name, lv, "human", { look, speed: 150, r: 15, hpK: 0.75, rush: true, ...o });
 const WARD = (id, name, lv, look, o) => mkFoe(id, name, lv, "human", { look, speed: 105, r: 18, hpK: 1.25, ward: true, ...o });
@@ -980,12 +1017,17 @@ WARD("gum_warden", "Gum Warden", 48, HUM("rgba(240,184,196,.94)", "bucket", "#d9
 const ZONE_TWIST = { thorn: ["thicket_runner", "bark_warden"], fens: ["mire_runner", "fen_warden"], canyon: ["dune_runner", "sun_templar"], peaks: ["snow_stalker", "rune_guard"],
   ember: ["cinder_runner", "obsidian_guard"], shard: ["glint_runner", "mirror_knight"], blot: ["blot_sprinter", "inkproof"], reach: ["pink_dasher", "gum_warden"] };
 
-const QX = {}; // places and state for the new kinds of quests (v132)
+const QX = { chase: [], escort: [], defend: [], choice: [] }; // places and state for the new kinds of quests (v132; v141: more than one of each kind)
 const QUESTS = [
-  { id: "q1", where: "North of the village, in the Blank Meadow", giver: "quill", title: "Erase the Scribbles", needs: [],
-    text: "Dashes are cutting through the Blank Meadow north of the village. Erase eight of them. Careful: they come in packs.",
-    goal: { type: "kill", foe: "dash", n: 8 }, reward: { xp: 120, coins: 30, item: "wooden_sword" }, mark: [3800, 7700],
-    done: "Clean work. Take this sword. It is only wood, but it is yours." },
+  // v141 (playtest): the very first quest is a short story beat, so a new hero learns what is wrong with the world before the first fight
+  { id: "q0", where: "Just north of the village", giver: "quill", title: "The Torn Map", needs: [], req: () => !quests.q1,
+    text: "Something is rubbing out the edges of our world. Last night it tore the village map to shreds and the wind took the pieces north of the houses. Bring me all three, and I'll show you what we're up against.",
+    goal: { type: "collect", thing: "mapscrap", n: 3 }, reward: { xp: 60, coins: 20 }, mark: [3830, 8520],
+    done: "Look at this. Every line north of the village is fading. The Eraser has sent its dashes to rub out the meadow, one stroke at a time. You're armed now. Let's fight back." },
+  { id: "q1", where: "North of the village, in the Blank Meadow", giver: "quill", title: "Erase the Scribbles", needs: ["q0"],
+    text: "Those dashes cutting through the Blank Meadow are the Eraser's work. Erase eight of them before they rub the meadow out. Careful: they come in packs.",
+    goal: { type: "kill", foe: "dash", n: 8 }, reward: { xp: 120, coins: 40, item: "potion", qty: 2 }, mark: [3800, 7700],
+    done: "Clean work. The meadow's lines are coming back already. Take these potions, the dashes only get bolder from here." },
   { id: "q3", where: "East meadow, around Dot's farm", giver: "dot", title: "Lost Pages", needs: [],
     text: "The wind took five pages of my almanac across the east meadow. Could you fetch them?",
     goal: { type: "collect", thing: "page", n: 5 }, reward: { xp: 160, coins: 40, item: "patched_tunic" }, mark: [5800, 8600],
@@ -1133,6 +1175,9 @@ const MITHRIL = ["mithril_blade", "mithril_helm", "mithril_gauntlets", "mithril_
 const TIDESTEEL = ["tidesteel_sword", "tidesteel_helm", "tidesteel_plate", "tidesteel_gauntlets", "tidesteel_halberd", "tidesteel_sabatons"];
 const DRAGON = ["dragon_blade", "dragon_helm", "dragon_plate", "dragon_gauntlets", "dragon_axe", "dragon_greaves"];
 const INKFORGED = ["inkforged_blade", "inkforged_helm", "inkforged_plate", "inkforged_gauntlets", "inkforged_sabatons"];
+// v141: shops that sell a tier also sell its tempered pieces, and the Inkforged sellers carry the new weapons
+for (const L of [MITHRIL, TIDESTEEL, DRAGON, INKFORGED]) L.push(...TEMPERED.filter(t => L.includes(t.slice(0, -2))));
+INKFORGED.push("inkforged_warblade", "unwritten_blade");
 // The mainland, in the order you travel it. col/row place each zone on a 3x3 grid; the middle square is the Keep.
 const MAINLAND = [
   { id: "thorn", name: "Thornwood", lo: 10, armor: 45, fill: "#b9d6a0", col: 1, row: 2, camp: [11800, 18800], lair: [15000, 14700], entry: [12000, NECK], tent: "#5a7a3a",
@@ -1198,7 +1243,7 @@ const MAINLAND = [
   { id: "blot", name: "The Blotlands", lo: 40, armor: 125, fill: "#c6c1d4", col: 2, row: 1, camp: [20000, 10270], lair: [23000, 10300], entry: [20000, 6846], tent: "#2a2a34",
     campName: "Last Lantern", decor: ["blotdot", "blotdot", "pebble"],
     giver: ["vell", "Inquisitor Vell", "#2a2a34", "Spilled ink, all of it, and it learned to crawl. Stay in the light."],
-    merchant: ["mott", "Scrivener Mott", "#5a5458", "Inkforged gear. The finest ink, made into the finest steel.", [...POTS, "inkforged_blade", "inkforged_helm", "inkforged_plate"]],
+    merchant: ["mott", "Scrivener Mott", "#5a5458", "Inkforged gear. The finest ink, made into the finest steel.", [...POTS, "inkforged_blade", "inkforged_warblade", "inkforged_helm", "inkforged_helm_t", "inkforged_plate", "inkforged_plate_t"]],
     foes: ["shade", "blot_hound", "cultist", "horror"], elite: "elite_knight", boss: "tyrant",
     qa: { foe: "shade", n: 10, title: "Shades", text: "Ink shades crawl toward the lantern every night. Ten of them, please.", done: "The lantern burns a little brighter." },
     qb: { foe: "cultist", n: 8, title: "The Cultists", text: "Ink cultists are pouring more ink into the land. Stop eight of them.", done: "Fewer hands spilling ink. Good." },
@@ -1827,6 +1872,7 @@ function buildWorld() {
   PAWS.forEach(([x, y], i) => objs.push({ kind: "pickup", thing: "paw", quest: "pet_a", id: "paw" + i, x: P(x, y)[0], y: P(x, y)[1] }));
   objs.push({ kind: "object", art: "cocoon", id: "cocoon", name: "Silk cocoon", label: "Cut free", x: P(1150, 9450)[0], y: P(1150, 9450)[1], get hidden() { return quests.pet_c?.state !== "active"; } });
   PAGES.forEach(([x, y], i) => objs.push({ kind: "pickup", thing: "page", quest: "q3", id: "page" + i, x: P(x, y)[0], y: P(x, y)[1] }));
+  MAPSCRAPS.forEach(([x, y], i) => objs.push({ kind: "pickup", thing: "mapscrap", quest: "q0", id: "mapscrap" + i, x: P(x, y)[0], y: P(x, y)[1] }));
   BERRIES.forEach(([x, y], i) => objs.push({ kind: "bush", thing: "berry", quest: "q12", id: "berry" + i, x: P(x, y)[0], y: P(x, y)[1], regrow: 0 }));
 
   // Extra hunts per camp: [title, how many, ask, thanks]
@@ -1872,31 +1918,64 @@ function buildWorld() {
   // New kinds of quests (v132): a chase, an escort, a defense and a choice, one in each of the first four camps
   const ZQ = id => MAINLAND.find(z => z.id === id), lerp = (z, k) => [Math.round(z.camp[0] + (z.lair[0] - z.camp[0]) * k), Math.round(z.camp[1] + (z.lair[1] - z.camp[1]) * k)];
   { const z = ZQ("thorn"), at = lerp(z, 0.3), to = lerp(z, 0.72);
-    QX.chase = { at, to, foe: "runner", q: "thorn_x" };
+    QX.chase.push({ at, to, foe: "runner", q: "thorn_x" });
     QUESTS.push({ id: "thorn_x", giver: "sorrel", title: "Stop That Runner!", where: `Thornwood, ${dirWord(at[0] - z.camp[0], at[1] - z.camp[1])} of Sorrel's Watch`, needs: [], req: () => player.level >= 11,
       text: "A poacher's runner just grabbed my only map of the wood and bolted. He's fast, and he's heading for the deep thickets. Catch him before he gets there. Ranged shots and Charge help.",
       goal: { type: "kill", foe: "runner", n: 1 }, mark: at, reward: { xp: 1600, coins: Math.round(foeCoin(13) * 20), item: "greater_potion", qty: 2 },
       done: "My map! A little muddy, but whole. That runner won't be selling it to anyone now." }); }
   { const z = ZQ("fens"), at = lerp(z, 0.55);
-    QX.escort = { at, to: [z.camp[0] + 60, z.camp[1] + 120], q: "fens_x", foe: "leech", name: "Little Pell" };
+    QX.escort.push({ at, to: [z.camp[0] + 60, z.camp[1] + 120], q: "fens_x", foe: "leech", name: "Little Pell", thing: "escort", home: "the Stilt Village", look: { body: "#c07a9a", hat: ["bandana", "#d0a040"], scale: 0.7 } });
     QUESTS.push({ id: "fens_x", giver: "ilsa", title: "Lost in the Reeds", where: `Saltmire Fens, ${dirWord(at[0] - z.camp[0], at[1] - z.camp[1])} of the Stilt Village`, needs: [], req: () => player.level >= 16,
       text: "Little Pell went after frogs this morning and never came back. Find her, then walk her home. Stay close to her: the leeches have noticed she's small.",
       goal: { type: "collect", thing: "escort", n: 1, label: "Pell brought home" }, mark: at, reward: { xp: 2600, coins: Math.round(foeCoin(17) * 22), gems: 5 },
       done: "Pell! Look at you, mud to the ears. Thank you, hero. The whole village owes you supper." }); }
   { const z = ZQ("canyon"), at = lerp(z, 0.32);
-    QX.defend = { at, q: "canyon_x", foes: ["sand_raider", "scorpion", "slinger"] };
+    QX.defend.push({ at, q: "canyon_x", foes: ["sand_raider", "scorpion", "slinger"], thing: "defend", what: "wagon", won: ["The wagon's fixed!", "Gale will want to thank you"], lost: "Gale's crew will patch it. Walk back to try again" });
     QUESTS.push({ id: "canyon_x", giver: "gale", title: "Hold the Wagon", where: `Sunscratch Canyon, ${dirWord(at[0] - z.camp[0], at[1] - z.camp[1])} of the canyon camp`, needs: [], req: () => player.level >= 21,
       text: "My supply wagon threw a wheel out on the trail, and every raider in the canyon can see it. Get out there and keep them off it while my crew fixes the wheel. Three waves, I'd guess. If they wreck it, we start over.",
       goal: { type: "collect", thing: "defend", n: 1, label: "Wagon defended" }, mark: at, reward: { xp: 4200, coins: Math.round(foeCoin(23) * 25), item: "greater_potion", qty: 3 },
       done: "Not a scratch on the cargo. Well, a few scratches. You can have your pick of the dried figs." }); }
   { const z = ZQ("peaks"), at = lerp(z, 0.45);
-    QX.choice = { at, q: "peaks_x" };
+    QX.choice.push({ at, q: "peaks_x", thing: "cub", label: "Yeti Cub", fur: "#f4f6f8", found: ["You found the yeti cub", "It's cold and hungry. Go back to Brenna and decide what happens next"] });
     QUESTS.push({ id: "peaks_x", giver: "brenna", title: "The Yeti Cub", where: `Frostmargin Peaks, ${dirWord(at[0] - z.camp[0], at[1] - z.camp[1])} of the lodge`, needs: [], req: () => player.level >= 26,
       text: "Something small has been crying out on the slope for two days. My climbers say it's a yeti cub, alone. Go and see. What happens next is up to you.",
       goal: { type: "collect", thing: "cub", n: 1, label: "Yeti cub found" }, mark: at, reward: { xp: 5000 },
       choice: [{ label: "Take it home to its mother", done: "You carried it all the way up to the ice caves? Then the big ones won't come down hungry this winter. That's worth more than coin.", reward: { xp: 5000, gems: 15 } },
         { label: "Bring it to the lodge", done: "Ha! It's already asleep by the stove. The cook's in love. Here, the lodge pays its debts in coin and soup.", reward: { xp: 5000, coins: Math.round(foeCoin(28) * 30), item: "stew", qty: 6 } }],
       done: "So, what's it going to be?" }); }
+
+  // v141 (playtest): levels 30 to 50 were almost all kill quests. Each late camp gets a quest of a new kind
+  { const z = ZQ("ember"), at = lerp(z, 0.3), to = lerp(z, 0.78);
+    QX.chase.push({ at, to, foe: "cinder_thief", q: "ember_x" });
+    QUESTS.push({ id: "ember_x", giver: "cinder", title: "Catch the Flag Thief", where: `Ember Wastes, ${dirWord(at[0] - z.camp[0], at[1] - z.camp[1])} of Cinder Bastion`, needs: [], req: () => player.level >= 31,
+      text: "An ash bandit just ran off with the bastion's war banner, the one flag the imps never managed to burn. He's quick and he's making for the lava fields. Run him down.",
+      goal: { type: "kill", foe: "cinder_thief", n: 1 }, mark: at, reward: { xp: FOES.drakeling.xp * 16, coins: Math.round(foeCoin(32) * 20), item: "greater_potion", qty: 3 },
+      done: "Our banner! Singed at the corners, which makes it look braver. Thank you." }); }
+  { const z = ZQ("shard"), at = lerp(z, 0.5);
+    QX.escort.push({ at, to: [z.camp[0] + 60, z.camp[1] + 120], q: "shard_x", foe: "crystal_spider", name: "Apprentice Tam", thing: "escort_tam", home: "Glimmer Rest", look: { body: "#6a4ab0", hat: ["cone", "#c9b8f0"], scale: 0.8 } });
+    QUESTS.push({ id: "shard_x", giver: "lumen", title: "The Lost Apprentice", where: `The Shardfields, ${dirWord(at[0] - z.camp[0], at[1] - z.camp[1])} of Glimmer Rest`, needs: [], req: () => player.level >= 36,
+      text: "My apprentice Tam went out to listen to the crystals and the crystals stopped answering. Find Tam and walk them back. The spiders out there love anything that hums.",
+      goal: { type: "collect", thing: "escort_tam", n: 1, label: "Tam brought home" }, mark: at, reward: { xp: FOES.crystal_spider.xp * 22, coins: Math.round(foeCoin(37) * 22), gems: 5 },
+      done: "Tam! Shaking, but whole. I'll make them listen from the porch from now on." }); }
+  { const z = ZQ("blot"), at = lerp(z, 0.4);
+    QX.defend.push({ at, q: "blot_x", foes: ["shade", "blot_hound", "cultist"], thing: "defend_cart", what: "cart", won: ["The lamp oil is safe!", "Vell will want to hear about it"], lost: "Mott will patch the cart. Walk back to try again" });
+    QUESTS.push({ id: "blot_x", giver: "vell", title: "Oil for the Lanterns", where: `The Blotlands, ${dirWord(at[0] - z.camp[0], at[1] - z.camp[1])} of Last Lantern`, needs: [], req: () => player.level >= 41,
+      text: "The cart with our lamp oil is stuck out in the dark, and the ink has noticed. Without that oil the lanterns go out, and so do we. Keep the shades off it for three waves while the crew digs it out.",
+      goal: { type: "collect", thing: "defend_cart", n: 1, label: "Cart defended" }, mark: at, reward: { xp: FOES.shade.xp * 26, coins: Math.round(foeCoin(42) * 25), item: "greater_potion", qty: 3 },
+      done: "The lanterns will burn another month. You kept the light on, hero." }); }
+  { const z = ZQ("reach"), at = lerp(z, 0.45), at2 = lerp(z, 0.25), to2 = lerp(z, 0.7);
+    QX.choice.push({ at, q: "reach_x", thing: "nub", label: "Nub", fur: "#f0b8c4", found: ["You found a tiny eraser", "It drops its weapon and shakes. Go back to Rhea and decide what happens next"] });
+    QUESTS.push({ id: "reach_x", giver: "rhea", title: "The Smallest Eraser", where: `Eraser's Reach, ${dirWord(at[0] - z.camp[0], at[1] - z.camp[1])} of Final Margin`, needs: [], req: () => player.level >= 46,
+      text: "My scouts keep seeing one eraser out there that never attacks. It just sits and watches the hills it was told to rub out. Go and see it. Then tell me what we do with it.",
+      goal: { type: "collect", thing: "nub", n: 1, label: "Small eraser found" }, mark: at, reward: { xp: FOES.eraser_grunt.xp * 10 },
+      choice: [{ label: "Let it go free", done: "Free? Ha. Then maybe it tells the others that not everything has to be rubbed out. I hope you're right.", reward: { xp: FOES.eraser_grunt.xp * 14, gems: 15 } },
+        { label: "Bring it to Final Margin", done: "It's already following the cook around. It rubs out the burnt bits of the bread. Here, the camp pays in coin.", reward: { xp: FOES.eraser_grunt.xp * 14, coins: Math.round(foeCoin(47) * 30), item: "greater_potion", qty: 4 } }],
+      done: "So, what's it going to be?" });
+    QX.chase.push({ at: at2, to: to2, foe: "page_thief", q: "reach_y" });
+    QUESTS.push({ id: "reach_y", giver: "rhea", title: "The Stolen Map", where: `Eraser's Reach, ${dirWord(at2[0] - z.camp[0], at2[1] - z.camp[1])} of Final Margin`, needs: [], req: () => player.level >= 45,
+      text: "A pink dasher grabbed our only map of the Keep's walls and ran. If it reaches the Eraser King's lines, he'll know every weak spot we found. Catch it!",
+      goal: { type: "kill", foe: "page_thief", n: 1 }, mark: at2, reward: { xp: FOES.eraser_grunt.xp * 16, coins: Math.round(foeCoin(46) * 20), item: "greater_potion", qty: 3 },
+      done: "Our map! Every weak spot still on it. Good running." }); }
 
   // The Proving Grounds take most of the old west sea: a strip of coast stays along the west edge and the north
   { const ws = ZONES.find(z => z.sea && z.x === 0 && z.y === NECK), wr = rects.find(q => q.kind === "sea" && q.x === 0 && q.y === NECK);
@@ -1925,6 +2004,7 @@ function buildWorld() {
 function Pd(x, y) { const [nx, ny] = P(x, y); return { x: nx, y: ny }; }
 const PAWS = [[3000, 9380], [2600, 9520], [2150, 9440], [1700, 9520]];
 const PAGES = [[5600, 8400], [6400, 9300], [4900, 7600], [6950, 7950], [5800, 9550]];
+const MAPSCRAPS = [[3640, 8540], [3980, 8540], [3820, 8420]];
 const BERRIES = [[2200, 7400], [2600, 8250], [2000, 8950], [2900, 7100], [2400, 9350], [3000, 8650], [1900, 7900], [2700, 9550]];
 // Gate north out of the first lands: opens when the Bandit King falls, or at level 12
 const northOpen = () => quests.q10?.state === "done" || player.level >= 12;
@@ -2569,8 +2649,8 @@ const STONES = [
 const hasStone = S => player.relics.includes(S.dg), stoneCount = () => STONES.filter(hasStone).length;
 mkFoe("keep_guard", "Blank Guard", 50, "human", { look: HUM("rgba(230,220,226,.95)", "bucket", "#b8a8b0", "sword", { scale: 1.1 }), speed: 130, r: 18, hpK: 1.8 });
 mkFoe("keep_archer", "Blank Archer", 50, "human", { look: HUM("rgba(230,220,226,.95)", "hood", "#b8a8b0", "bow"), ranged: ARROW, speed: 120, r: 16, hpK: 1.1 });
-mkFoe("lord_blot", "Lord Blot", 51, "shade", { boss: true, scale: 2.4, speed: 95, r: 44, hpK: 0.9, throws: BOSSTHROW("ink", 5, 340), roots: true });
-mkFoe("lady_smear", "Lady Smear", 51, "eraser", { boss: true, scale: 2.2, fill: "#e09aac", speed: 130, r: 40, hpK: 0.9, charge: { cd: 2.6 } });
+mkFoe("lord_blot", "Lord Blot", 51, "shade", { boss: true, scale: 2.4, speed: 95, r: 44, hpK: 2.2, throws: BOSSTHROW("ink", 5, 340), roots: true });
+mkFoe("lady_smear", "Lady Smear", 51, "eraser", { boss: true, scale: 2.2, fill: "#e09aac", speed: 130, r: 40, hpK: 2.2, charge: { cd: 2.6 } });
 mkFoe("eraserking", "The Eraser King", 52, "eraser", { boss: true, final: true, hpK: 2.6, scale: 3.4, fill: "#f7c6d0", speed: 100, r: 60, tall: 70, wake: 700,
   charge: { cd: 3.4 }, throws: BOSSTHROW("ink", 9, 380), roots: true, adds: "keep_guard", addsText: "rubs new guards into being" });
 const KEEP_OUT = [12000, ROWS[2] + 110], KEEP_IN = [1200, 6800];
@@ -4202,8 +4282,18 @@ function spawnFoe(m, s, force) {
     return spawnAt(m, s, id, x, y, true);
   }
 }
+// v141 (playtest): the Eraser King was a wall in normal gear and a pushover in the best gear. He now sizes himself to the hero who walks in:
+// against the shop gear a level 50 hero can buy he is fair, and he gets tougher and hits harder the stronger the hero's gear is
+function kingDef(id) {
+  const d = FOES[id]; let s0, g0; try { s0 = stats(); g0 = player.gear; cls(); } catch (e) { return d; } // still loading: he is sized again when you walk into the Keep
+  player.gear = { ...g0 };
+  for (const slot of ["weapon", ...ARMOR_SLOTS]) { const it = Object.keys(ITEMS).filter(k => ITEMS[k].slot === slot && !ITEMS[k].premium && !ITEMS[k].rare && !ITEMS[k].crafted && !ITEMS[k].power && canWear(k) && (ITEMS[k].lvl || 0) <= MAX_LEVEL).sort((a, b) => (ITEMS[b].lvl || 0) - (ITEMS[a].lvl || 0) || gearScore(a) - gearScore(b))[0]; if (it) player.gear[slot] = it; }
+  const ref = stats(); player.gear = g0;
+  const pw = Math.max(0.85, Math.min(2.6, (s0.atk / ref.atk) * 0.6 + (s0.maxHp / ref.maxHp) * 0.4));
+  return { ...d, hp: Math.round(d.hp * 2.1 * Math.pow(pw, 3)), atk: Math.round(d.atk * 0.9 * pw) };
+}
 function spawnAt(m, s, id, x, y, ok) {
-  const d = m.heroic && m.dungeon && !s.rift ? heroicDef(id) : FOES[id];
+  const d = m.heroic && m.dungeon && !s.rift ? heroicDef(id) : id === "eraserking" ? kingDef(id) : FOES[id];
   if (!ok && blocked(m, x, y, d.r)) { x = s.x; y = s.y; }
   const f = { type: d.base || id, d, spawner: s, room: s.room, x, y, hx: x, hy: y, ox: x - s.x, oy: y - s.y, shotCd: Math.random() * 2, hp: d.hp, state: "idle", timer: Math.random() * 2,
     tx: x, ty: y, flash: 0, t: Math.random() * 9, facing: 1, kx: 0, ky: 0, aggro: false, enraged: false };
@@ -4268,7 +4358,7 @@ function octoUpdate(f, dt) {
 // ---------- New kinds of quests (v132): runtime ----------
 // Chase: the runner flees to his thicket; reach it and he gets away (and is back at the start soon). He stumbles every few seconds
 function fleeUpdate(f, dt, d, speed, dist) {
-  const C = QX.chase, to = C ? C.to : [f.hx, f.hy], tx = to[0] - f.x, ty = to[1] - f.y, td = Math.hypot(tx, ty);
+  const C = QX.chase.find(c => c.q === f.spawner.questOnly), to = C ? C.to : [f.hx, f.hy], tx = to[0] - f.x, ty = to[1] - f.y, td = Math.hypot(tx, ty);
   f.stumbleIn = (f.stumbleIn ?? 3) - dt;
   if (f.stumbleIn <= 0) { f.stumbleT = 0.8; f.stumbleIn = 3 + Math.random(); floater(f.x, f.y - 70, "Trips!", SOFT, 18); }
   if (f.stumbleT > 0) { f.stumbleT -= dt; return; }
@@ -4285,52 +4375,54 @@ const qxActive = id => quests[id]?.state === "active";
 function qxClear(x, y) { const W = MAPS.world; for (let t = 0; t < 60; t++) { const a = t * 2.4, r = t * 14, nx = x + Math.cos(a) * r, ny = y + Math.sin(a) * r; if (!blocked(W, nx, ny, 30) && W.riverGap(nx, ny) > 60 && !inCamp(W, nx, ny, 2.2)) return [Math.round(nx), Math.round(ny)]; } return [x, y]; }
 function qxTick(dt) {
   if (map.id !== "world") return;
-  // chase: put the runner at his start while the quest is active
-  const C = QX.chase; if (C && qxActive(C.q) && !MAPS.world.spawners.some(s => s.questOnly === C.q)) {
+  // chase: put each runner at his start while his quest is active
+  for (const C of QX.chase) if (qxActive(C.q) && !MAPS.world.spawners.some(s => s.questOnly === C.q)) {
     const [x, y] = qxClear(...C.at); const s = { foe: C.foe, x, y, r: 0, n: 1, fixed: true, questOnly: C.q, timer: 0, live: 0, back: [], respawn: 4 }; MAPS.world.spawners.push(s); spawnFoe(MAPS.world, s, true); }
-  // escort: Pell waits where she's lost, then follows you home; leeches jump out twice on the way
-  const E = QX.escort;
+  // escort: the lost one waits, then follows you home; ambushes jump out twice on the way. One at a time
+  if (escort && !escort.done && !qxActive(escort.q)) escort = null;
+  const E = escort ? QX.escort.find(e => e.q === escort.q) : QX.escort.find(e => qxActive(e.q));
   if (E && qxActive(E.q)) {
-    if (!escort) { const [x, y] = qxClear(...E.at); escort = { x, y, t: 0, f: 1, found: false, ambush: [0.35, 0.7].map(k => ({ k, done: false })), look: { body: "#c07a9a", hat: ["bandana", "#d0a040"], scale: 0.7 }, name: E.name, say: "", sayT: 0 }; }
+    if (!escort) { const [x, y] = qxClear(...E.at); escort = { q: E.q, x, y, t: 0, f: 1, found: false, ambush: [0.35, 0.7].map(k => ({ k, done: false })), look: E.look, name: E.name, say: "", sayT: 0 }; }
     const o = escort, dx = player.x - o.x, dy = player.y - o.y, dd = Math.hypot(dx, dy); o.t += dt; o.sayT = Math.max(0, o.sayT - dt);
     const say = t => { o.say = t; o.sayT = 2.5; };
-    if (!o.found) { if (dd < 180) { o.found = true; say("You came for me!"); banner("Found Little Pell", "Walk her back to the Stilt Village. She'll follow you"); o.start = [o.x, o.y]; } }
+    if (o.done) {}
+    else if (!o.found) { if (dd < 180) { o.found = true; say("You came for me!"); banner(`Found ${E.name}`, `Walk them back to ${E.home}. They'll follow you`); o.start = [o.x, o.y]; } }
     else {
       if (dd > 900) { o.moving = false; if (o.sayT <= 0) say("Wait for me!"); }
       else if (dd > 70) { const sp = Math.min(dd - 60, 235 * dt), bx = o.x, by = o.y; move(o, dx / dd * sp, dy / dd * sp, 10); o.f = Math.sign(dx) || o.f; o.moving = true; o.walk = (o.walk || 0) + dt * 9;
-        // stuck behind water or a rock, or left behind: she hurries round and pops up beside you
+        // stuck behind water or a rock, or left behind: they hurry round and pop up beside you
         o.stuck = Math.hypot(o.x - bx, o.y - by) < sp * 0.3 ? (o.stuck || 0) + dt : 0;
         if ((o.stuck > 1.2 || dd > 480) && !blocked(map, player.x - player.facing * 50, player.y + 20, 10)) { fx.push({ kind: "ring", x: o.x, y: o.y, r: 30, life: 0.3, max: 0.3, color: SOFT }); o.x = player.x - player.facing * 50; o.y = player.y + 20; o.stuck = 0; say("Coming!"); } }
       else o.moving = false;
       const total = Math.hypot(E.to[0] - o.start[0], E.to[1] - o.start[1]) || 1, gone = 1 - Math.hypot(E.to[0] - o.x, E.to[1] - o.y) / total;
-      for (const a of o.ambush) if (!a.done && gone > a.k) { a.done = true; say("Something's in the water!"); banner("Ambush!", "Keep Pell safe: stay close and fight them off");
+      for (const a of o.ambush) if (!a.done && gone > a.k) { a.done = true; say("Something's coming!"); banner("Ambush!", `Keep ${E.name} safe: stay close and fight them off`);
         const s = { foe: E.foe, x: o.x, y: o.y, r: 0, n: 0, live: 0, respawn: 1e9, back: [] };
         for (let i = 0; i < 4; i++) { const ang = i * 1.6 + Math.random(), f = spawnAt(map, s, E.foe, o.x + Math.cos(ang) * 260, o.y + Math.sin(ang) * 200); aggro(f); } }
-      if (Math.hypot(E.to[0] - o.x, E.to[1] - o.y) < 260) { say("Home!"); questEvent("collect", "escort"); setTimeout(() => { escort = null; }, 1500); o.done = true; }
+      if (Math.hypot(E.to[0] - o.x, E.to[1] - o.y) < 260) { say("Home!"); questEvent("collect", E.thing); o.done = true; setTimeout(() => { if (escort === o) escort = null; }, 1500); }
     }
-  } else if (escort && !escort.done) escort = null;
-  // defend: the wagon has health; three waves come for it once you're there
-  const D = QX.defend;
+  }
+  // defend: the wagon (or cart) has health; three waves come for it once you're there. One at a time
+  if (wagon && !qxActive(wagon.q)) wagon = null;
+  const D = wagon ? QX.defend.find(d => d.q === wagon.q) : QX.defend.find(d => qxActive(d.q));
   if (D && qxActive(D.q)) {
-    if (!wagon) { const [x, y] = qxClear(...D.at); wagon = { x, y, hp: 1, max: 1, wave: 0, state: "wait", gap: 0 }; }
+    if (!wagon) { const [x, y] = qxClear(...D.at); wagon = { q: D.q, x, y, hp: 1, max: 1, wave: 0, state: "wait", gap: 0 }; }
     const W = wagon, near = Math.hypot(player.x - W.x, player.y - W.y);
     W.hitT = Math.max(0, (W.hitT || 0) - dt);
     const mine = () => map.foes.filter(f => f.siege === W);
-    if (W.state === "wait" && near < 380 && !player.dead) { W.state = "fight"; W.max = Math.round(400 + 60 * player.level); W.hp = W.max; W.wave = 0; W.gap = 1; banner("Hold the wagon!", "Three waves. Keep them off the wagon"); }
+    if (W.state === "wait" && near < 380 && !player.dead) { W.state = "fight"; W.max = Math.round(400 + 60 * player.level); W.hp = W.max; W.wave = 0; W.gap = 1; banner(`Hold the ${D.what}!`, `Three waves. Keep them off the ${D.what}`); }
     if (W.state === "fight") {
-      if (W.hp <= 0) { W.state = "wait"; for (const f of mine()) map.foes.splice(map.foes.indexOf(f), 1); banner("The wagon is wrecked!", "Gale's crew will patch it. Walk back to try again"); W.hp = 1; W.cool = 6; }
+      if (W.hp <= 0) { W.state = "wait"; for (const f of mine()) map.foes.splice(map.foes.indexOf(f), 1); banner(`The ${D.what} is wrecked!`, D.lost); W.hp = 1; W.cool = 6; }
       else if (player.dead || near > 1300) { W.state = "wait"; for (const f of mine()) map.foes.splice(map.foes.indexOf(f), 1); }
       else if (!mine().length && (W.gap -= dt) <= 0) {
-        if (W.wave >= 3) { W.state = "won"; questEvent("collect", "defend"); banner("The wagon's fixed!", "Gale will want to thank you"); }
+        if (W.wave >= 3) { W.state = "won"; questEvent("collect", D.thing); banner(...D.won); }
         else { W.wave++; W.gap = 3; banner(`Wave ${W.wave} of 3`, "");
           const s = { foe: D.foes[0], x: W.x, y: W.y, r: 0, n: 0, live: 0, respawn: 1e9, back: [] };
           for (let i = 0; i < 3 + W.wave; i++) { const ang = Math.random() * 6.28, id = D.foes[i % D.foes.length], f = spawnAt(map, s, id, W.x + Math.cos(ang) * 520, W.y + Math.sin(ang) * 380); f.siege = W; f.state = "chase"; f.aggro = true; } }
       }
     }
-  } else if (wagon && (!D || !qxActive(D.q))) wagon = quests[D.q]?.state === "active" ? wagon : null;
-  // choice: find the cub
-  const K = QX.choice;
-  if (K && qxActive(K.q)) { if (!K.spot) K.spot = qxClear(...K.at); if (Math.hypot(player.x - K.spot[0], player.y - K.spot[1]) < 140) { questEvent("collect", "cub"); banner("You found the yeti cub", "It's cold and hungry. Go back to Brenna and decide what happens next"); } }
+  }
+  // choice: find the little one
+  for (const K of QX.choice) if (qxActive(K.q)) { if (!K.spot) K.spot = qxClear(...K.at); if (Math.hypot(player.x - K.spot[0], player.y - K.spot[1]) < 140) { questEvent("collect", K.thing); banner(...K.found); } }
 }
 function drawQx(items, inView) {
   if (map.id !== "world") return;
@@ -4342,11 +4434,11 @@ function drawQx(items, inView) {
     for (const wx of [-35, 35]) { ctx.fillStyle = "#6a4a2a"; ctx.beginPath(); ctx.arc(x + wx, y - 16, 15, 0, 7); ctx.fill(); ctx.stroke(); }
     if (W.state === "fight") { const k = Math.max(0, W.hp / W.max); ctx.fillStyle = "rgba(27,27,32,.6)"; ctx.fillRect(x - 50, y - 132, 100, 9); ctx.fillStyle = k > 0.35 ? "#3f8a3a" : BLOOD; ctx.fillRect(x - 50, y - 132, 100 * k, 9); }
   }]);
-  const K = QX.choice; if (K && qxActive(K.q) && K.spot && inView(K.spot[0], K.spot[1], 60)) items.push([K.spot[1], () => {
+  for (const K of QX.choice) if (qxActive(K.q) && K.spot && inView(K.spot[0], K.spot[1], 60)) items.push([K.spot[1], () => {
     const x = K.spot[0], y = K.spot[1], b = Math.sin(clock * 3) * 2; shadow(x, y, 18);
-    ctx.fillStyle = "#f4f6f8"; ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(x, y - 18 + b, 16, 18, 0, 0, 7); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = K.fur; ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(x, y - 18 + b, 16, 18, 0, 0, 7); ctx.fill(); ctx.stroke();
     ctx.beginPath(); ctx.arc(x, y - 42 + b, 11, 0, 7); ctx.fill(); ctx.stroke(); ctx.fillStyle = INK; ctx.beginPath(); ctx.arc(x - 4, y - 44 + b, 1.6, 0, 7); ctx.arc(x + 4, y - 44 + b, 1.6, 0, 7); ctx.fill();
-    ctx.font = `15px ${FONT}`; ctx.textAlign = "center"; ctx.fillText("Yeti Cub", x, y - 62); }]);
+    ctx.font = `15px ${FONT}`; ctx.textAlign = "center"; ctx.fillText(K.label, x, y - 62); }]);
 }
 // ---------- Heroic dungeons (v131): at level 50, any dungeon you've cleared can be run again as Heroic ----------
 // Every enemy inside is raised to level 50 and hits harder; the first Heroic clear of each dungeon each week drops a Titan's power piece and 25 gems
@@ -4442,19 +4534,19 @@ const P2 = {
   inkmaw: { say: null, moves: [["rain", { n: 6, style: "ink" }]], cd: 7 },
   hag: { say: "plants warding thorns!", moves: [["totems", { n: 3 }], ["rain", { n: 6 }]] },
   rootheart: { say: "tears up the ground!", moves: [["crack", {}], ["totems", { n: 2 }]] },
-  thorn_witch: { say: "plants warding thorns!", moves: [["totems", { n: 3 }], ["crack", {}]] },
+  thorn_witch: { say: "plants warding thorns!", moves: [["totems", { n: 3 }], ["crack", {}], ["rally", { foe: "thorn_wolf", n: 2 }]] },
   galleon: { say: "runs out every cannon!", moves: [["rain", { n: 11, style: "rock" }]] },
   serpent: { say: "stirs up a whirlpool!", moves: [["pull", {}], ["crack", { style: "splash" }]] },
   king_gloop: { say: "wobbles and splits!", moves: [["rally", { foe: "bog_slime", n: 3 }], ["rain", { n: 7, style: "ink" }]] },
   foreman: { say: "lights the dynamite!", moves: [["rain", { n: 8, style: "fire" }], ["rally", { foe: "mine_goblin", n: 2 }]] },
   drillmaw: { say: "dives into the rock!", moves: [["burrow", { style: "rock" }], ["crack", { style: "rock" }]] },
-  colossus: { say: "pounds the ground!", moves: [["crack", { style: "rock" }], ["burrow", { style: "rock" }]] },
+  colossus: { say: "pounds the ground!", moves: [["crack", { style: "rock" }], ["rally", { foe: "dust_golem", n: 2 }], ["burrow", { style: "rock" }]] },
   roc: { say: "whips up a blizzard!", moves: [["rain", { n: 10, style: "ice" }], ["spiral", { kind: "ice" }]] },
-  avalanche: { say: "brings down the mountain!", moves: [["rain", { n: 10, style: "ice" }], ["crack", { style: "ice" }]] },
-  pyrax: { say: "takes a deep breath of fire!", moves: [["rain", { n: 9, style: "fire" }], ["spiral", { kind: "fireball" }]] },
+  avalanche: { say: "brings down the mountain!", moves: [["rain", { n: 10, style: "ice" }], ["rally", { foe: "frost_wolf", n: 3 }], ["crack", { style: "ice" }]] },
+  pyrax: { say: "takes a deep breath of fire!", moves: [["rain", { n: 9, style: "fire" }], ["rally", { foe: "drakeling", n: 3 }], ["spiral", { kind: "fireball" }]] },
   wyrm: { say: "calls the lightning!", moves: [["crack", { style: "bolt" }], ["rain", { n: 8, style: "bolt" }]] },
-  behemoth: { say: "starts to sing!", moves: [["spiral", { kind: "shard" }], ["crack", { style: "shard" }]] },
-  tyrant: { say: "drinks the ink around it!", moves: [["pull", {}], ["rain", { n: 8, style: "ink" }]] },
+  behemoth: { say: "starts to sing!", moves: [["spiral", { kind: "shard" }], ["rally", { foe: "crystal_spider", n: 3 }], ["crack", { style: "shard" }]] },
+  tyrant: { say: "drinks the ink around it!", moves: [["pull", {}], ["rally", { foe: "shade", n: 3 }], ["rain", { n: 8, style: "ink" }]] },
   double: { say: "copies your moves!", moves: [["spiral", { kind: "ink" }], ["crack", { style: "ink" }]] },
   erasmus: { say: "rubs out the ground!", moves: [["crack", { style: "ink" }], ["rally", { foe: "eraser_grunt", n: 2 }]] },
   wk_rime: { say: "freezes the air!", moves: [["rain", { n: 12, style: "ice" }], ["crack", { style: "ice" }], ["totems", { n: 3 }]], cd: 5 },
@@ -4540,7 +4632,7 @@ function foeUpdate(f, dt) {
   const aggroR = d.boss ? d.wake || 300 : 170 + d.lv * 14, leash = aggroR * (d.boss || d.elite ? 5.5 : 4);
   if (f.spawner.patrol && (f.state === "idle" || f.state === "wander")) { f.hx = f.spawner.x + f.ox; f.hy = f.spawner.y + f.oy; }
   f.shotCd = Math.max(0, (f.shotCd || 0) - dt);
-  if (d.boss && !f.enraged && f.hp < d.hp / 2) { f.enraged = true; if (!P2[f.type]) floater(f.x, f.y - 140, "Enraged!", BLOOD, 24); }
+  if (d.boss && !f.enraged && f.hp < d.hp * (d.final ? 0.65 : 0.5)) { f.enraged = true; if (!P2[f.type]) floater(f.x, f.y - 140, "Enraged!", BLOOD, 24); }
   if (d.boss) { p2Tick(f, dt, d, dist, alive); if (f.burrowT > 0) return; }
   // Mother Bloom calls her children at two thirds and one third health
   if (d.adds && f.aggro) for (const th of [0.66, 0.33]) if (f.hp < d.hp * th && !(f.addsAt = f.addsAt || []).includes(th)) {
@@ -4649,6 +4741,7 @@ function foeUpdate(f, dt) {
 // Enemies give a short red warning before they strike (Lee: long enough to react, short enough that you have to Dodge)
 const WIND_K = 0.6;
 const WARD_K = { arrow: 0.5, spell: 0.3 };
+const mageMid = l => 1 + 0.3 * Math.max(0, 1 - Math.abs(l - 29) / 13);
 function hitFoe(f, dmg, crit, kind) {
   if (f.d.target) { const T = f.dps || (f.dps = { log: [] }); if (clock - (T.last ?? -99) > 6) T.log = [];
     T.log.push([clock, dmg]); T.last = clock; f.flash = 0.12; f.wob = 1; chalHit(f); sfx(crit ? "crit" : "hit"); floater(f.x, f.y - 60, String(dmg), crit ? GOLD : INK, crit ? 26 : 20); return; }
@@ -4657,6 +4750,8 @@ function hitFoe(f, dmg, crit, kind) {
     if (clock - (f.wardSaid || -9) > 2.5) { f.wardSaid = clock; floater(f.x, f.y - 120, "Warded! Break the crystals", "#3b6fb6", 18); } }
   kind = kind || (cls() === "warrior" ? "melee" : cls() === "hunter" ? "arrow" : "spell");
   if (f.frozen && f.stunT > 0 && cls() === "mage" && pk("shatter")) dmg = Math.round(dmg * 1.3);
+  // v141 (playtest): mages levelled about half as fast as the others from 23 to 33. Their spells hit harder through the middle levels
+  if (kind === "spell" && cls() === "mage" && !f.d.target) dmg = Math.round(dmg * mageMid(player.level));
   if (f.d.ward && WARD_K[kind]) { dmg = Math.max(1, Math.round(dmg * WARD_K[kind])); f.wardT = 0.5;
     if (clock - (f.wardSaid || -9) > 3) { f.wardSaid = clock; floater(f.x, f.y - 100, kind === "spell" ? "Spell warded!" : "Arrows glance off!", "#3b6fb6", 18); } }
   f.hp -= dmg; f.flash = 0.12; sfx(crit ? "crit" : "hit");
@@ -4880,7 +4975,7 @@ function skill() {
   const c = cls(), boost = 1 + 0.1 * tr("whirl");
   if (c === "hunter") { const st = stats(), a = aimAt(nearestFoe(CLASSES.hunter.range)), bo = { ...(pwOn("multi_bounce") ? { bounce: 1 } : {}), ...(pk("pierce") ? { pierce: 1 } : {}) }, nW = pk("wide") ? 3 : 2; for (let i = -nW; i <= nW; i++) shootP(a + i * (nW === 3 ? 0.16 : 0.2), Math.round(st.atk * 1.1 * boost), false, "arrow", 900, CLASSES.hunter.range, bo); sfx("shoot"); return; }
   if (c === "mage") { const st = stats(); fx.push({ kind: "ring", x: player.x, y: player.y, r: 150, life: 0.4, max: 0.4, color: "#7ac0e0" }); sfx("shield");
-    burst(player.x, player.y, 150, Math.round(st.atk * 0.8 * boost), 6, f => { if (f.d.boss) f.slowT = 3; else { f.stunT = pk("deep") ? 3 : 2; f.frozen = true; } });
+    burst(player.x, player.y, 150, Math.round(st.atk * 0.8 * boost), 10, f => { if (f.d.boss) f.slowT = 3; else { f.stunT = pk("deep") ? 3 : 2; f.frozen = true; } });
     if (pwOn("nova_shards")) for (let i = 0; i < 8; i++) shootP(i * Math.PI / 4, Math.round(st.atk * 0.7), false, "inkbolt", 620, 340);
     return; }
   player.skillT = 0.4;
@@ -4944,6 +5039,8 @@ function gainXp(n) {
     fx.push({ kind: "ring", x: player.x, y: player.y, r: 70, life: 0.6, max: 0.6, color: GOLD });
     if (player.level % 2 === 0) setTimeout(() => toast("Talent point earned. Spend it in Bag > Talents."), 2600);
     if (player.level === 5) setTimeout(() => toast("Elder Quill has news: a miner has come to Inkwell Village"), 4400);
+    // v141 (playtest): hunters without a wolf had a rough time from level 9. Point them to Kestrel's wolf quest
+    if (cls() === "hunter" && [5, 8, 11].includes(player.level) && quests.cls_h2?.state !== "done") setTimeout(() => banner("A wolf pup needs you", "Huntress Kestrel has a wolf for you. It fights beside you and pulls enemies off you"), 7000);
     if (player.level >= TEMPLE_LEVEL && !temple.risen) temple.pending = true;
     if (player.level >= HOLLOW_LEVEL && !hollow.risen) hollow.pending = true;
     for (const g of DGL) if (player.level >= g.lv && !g.risen) g.pending = true;
@@ -5353,7 +5450,8 @@ function showDaily() {
       sfx(k === 7 ? "level" : "coin"); save(); closePanel(); toast(`Day ${k} reward claimed${k === 7 ? ". See you next week!" : ""}`); } });
 }
 // pops up once a day, the first time you're out in the world with nothing open
-setInterval(() => { if (window.__started && player.cls && panel.hidden && !cine && !classPicking && !player.dead && !transition && dailyNext() && (player.tut.includes("move") || player.tut.includes("all"))) showDaily(); }, 2500);
+// v141 (playtest): the daily reward used to pop over the very first tip. It now waits until the first fight is won
+setInterval(() => { if (window.__started && player.cls && panel.hidden && !cine && !classPicking && !player.dead && !transition && dailyNext() && (player.tut.includes("move") || player.tut.includes("all")) && (quests.q1?.state === "done" || player.level >= 3)) showDaily(); }, 2500);
 const BOUNTY_FOES = ["dash", "squiggle", "triangle", "spider", "wolf", "goblin", "goblin_archer", "goblin_shaman", "goblin_runner", "bandit", "bandit_archer", "bandit_warder", "golem", ...MAINLAND.flatMap(z => z.foes)];
 let bounty = savedBounty && savedBounty.boards ? savedBounty : { day: "", boards: {}, gems: false };
 // Each board hunts the creatures of the zone it stands in
@@ -5691,7 +5789,7 @@ function showStore() {
 const SHOP_TABS = [["mount", "Steeds"], ["coat", "Coats"], ["weapon", "Weapons"], ["head", "Head"], ["body", "Body"], ["hands", "Hands"], ["feet", "Feet"], ["use", "Potions"], ["dye", "Dyes"], ["recipe", "Patterns"], ["sell", "Sell"], ["forge", "Forge"]];
 const shopCat = id => ITEMS[id].slot || (ITEMS[id].scroll ? "recipe" : ITEMS[id].dye ? "dye" : ITEMS[id].mount ? "mount" : ITEMS[id].coat ? "coat" : "use");
 let shopTab = {};
-const GAME_VER = 140; // shown in the Bag so Lee can tell which version the phone has
+const GAME_VER = 141; // shown in the Bag so Lee can tell which version the phone has
 // Sell all (Lee): every spare gear piece in the bag; never worn gear, quest items, materials or blueprints
 let sellAllAsk = false;
 const sellGear = () => Object.entries(player.bag).filter(([id, c]) => c > 0 && ITEMS[id].slot && !ITEMS[id].quest && !questKeeps(id));
@@ -6224,7 +6322,13 @@ function wolfUpdate(dt) {
     wolf.cd = player.furyT > 0 && pk("packf") ? 0.55 : 1.1; wolf.face = Math.sign(f.x - wolf.x) || wolf.face; wolf.bite = 0.2;
     const pb = pwOn("wolf_bite"); if (pb) f.slowT = Math.max(f.slowT || 0, 2);
     hitFoe(f, Math.max(1, Math.round(stats().atk * 0.45 * (1 + 0.12 * tr("pack")) * (pb ? 1.25 : 1) * (0.9 + Math.random() * 0.2))), false, "melee");
+    // v141 (playtest): the wolf now pulls one enemy off you. Every few seconds it drags a foe that is on you back and pins it for a moment
+    if ((wolf.pinCd || 0) <= 0 && map.foes.includes(f) && !f.d.boss && !f.d.target && Math.hypot(f.x - p.x, f.y - p.y) < f.d.r + 90) {
+      wolf.pinCd = 5; const a = Math.atan2(f.y - p.y, f.x - p.x) || 0; move(f, Math.cos(a) * 90, Math.sin(a) * 90, f.d.r); f.stunT = Math.max(f.stunT || 0, 1.4);
+      if (f.state === "windup") { f.state = "recover"; f.timer = 0.6; } floater(f.x, f.y - 70, "Pinned!", "#3f7a3a", 18);
+    }
   }
+  wolf.pinCd = Math.max(0, (wolf.pinCd || 0) - dt);
   wolf.bite = Math.max(0, (wolf.bite || 0) - dt);
 }
 function drawWolf() {
@@ -6413,7 +6517,7 @@ const CLASS_SK = {
   hunter: {
     whirl: { name: "Multi-Shot", short: "Multi", lv: 3, cd: 7, desc: "Fire 5 arrows in a fan" },
     dash: { name: "Disengage", short: "Leap", lv: 8, cd: 8, desc: "Leap the way you are moving, or away from the nearest enemy if you stand still. Nothing can hit you mid-leap" },
-    shield: { name: "Snare Trap", short: "Trap", lv: 15, cd: 14, desc: "Drop a trap that roots the first enemy for 3 seconds (1 on bosses)" },
+    shield: { name: "Snare Trap", short: "Trap", lv: 10, cd: 14, desc: "Drop a trap that roots the first enemy for 3 seconds (1 on bosses)" },
     bomb: { name: "Explosive Shot", short: "Boom", lv: 25, cd: 10, desc: "An arrow that bursts and hits everything nearby" },
     rally: { name: "Bestial Fury", short: "Fury", lv: 35, cd: 40, desc: "Attack 30% faster for 8 seconds" },
     storm: { name: "Rain of Arrows", short: "Rain", lv: 45, cd: 25, desc: "Arrows rain over an area for 4 seconds" },
@@ -6535,7 +6639,7 @@ function classTick(dt) {
   for (let i = ptraps.length - 1; i >= 0; i--) if (ptraps[i].life <= 0) ptraps.splice(i, 1);
   for (const r of prains) { r.t -= dt; if ((r.tick -= dt) <= 0) { r.tick = 0.25; burst(r.x, r.y, r.r, r.dmg, 10); } }
   for (let i = prains.length - 1; i >= 0; i--) if (prains[i].t <= 0) prains.splice(i, 1);
-  for (const m of pmeteors) if ((m.t -= dt) <= 0) { burst(m.x, m.y, m.r, m.dmg, 6, f => f.slowT = 3); fx.push({ kind: "ring", x: m.x, y: m.y, r: m.r, life: 0.5, max: 0.5, color: "#e0602a" }); shake = Math.max(shake, 10); sfx("boom"); }
+  for (const m of pmeteors) if ((m.t -= dt) <= 0) { burst(m.x, m.y, m.r, m.dmg, 10, f => f.slowT = 3); fx.push({ kind: "ring", x: m.x, y: m.y, r: m.r, life: 0.5, max: 0.5, color: "#e0602a" }); shake = Math.max(shake, 10); sfx("boom"); }
   for (let i = pmeteors.length - 1; i >= 0; i--) if (pmeteors[i].t <= 0) pmeteors.splice(i, 1);
 }
 function drawClassFx(p) {
@@ -6580,7 +6684,8 @@ function showClassPick() {
   const keys = Object.keys(CLASSES);
   openPanel(`<h2>Choose your path</h2><p class="soft">${player.level > 1 ? "Heroes now walk one of three paths. You keep your level, coins and quests." : "Every legend starts with a choice."} Tap a hero to begin.</p>
     <div class="cpick">${keys.map(k => { const C = CLASSES[k]; return `<button type="button" class="ccard" data-act="pick" data-arg="${k}" style="--cc:${C.color}"><canvas width="240" height="260" data-k="${k}"></canvas><b>${C.name}</b><small>${C.role}</small><em>${C.diff}</em><span>${C.pitch}</span><strong class="perk">&#9733; ${C.perk}</strong></button>`; }).join("")}</div>`,
-    { pick: k => { if (!CLASSES[k]) return; player.cls = k; convertGear(); player.mp = maxMana(); player.hp = stats().maxHp; if (k === "mage" && !player.bag.mana_potion) player.bag.mana_potion = 3; applyClass(); pad2Lv = -1; if (desk) buildBar(); hudKey = ""; classPicking = false; paused = false; clearInterval(cpTimer); closePanel(); save();
+    { pick: k => { if (!CLASSES[k]) return; player.cls = k; convertGear();
+      if (player.level <= 2 && !player.gear.weapon) { const g = player.gear; g.weapon = forCls("wooden_sword", k); if (!g.head) g.head = STARTER[k][0]; if (!g.body) g.body = STARTER[k][1]; } player.mp = maxMana(); player.hp = stats().maxHp; if (k === "mage" && !player.bag.mana_potion) player.bag.mana_potion = 3; applyClass(); pad2Lv = -1; if (desk) buildBar(); hudKey = ""; classPicking = false; paused = false; clearInterval(cpTimer); closePanel(); save();
       banner(CLASSES[k].name, player.level >= 3 ? `Your abilities: ${WHIRL().name}${Object.values(SKILLS).filter(S => player.level >= S.lv).map(S => ", " + S.name).join("")}` : "Your path is chosen"); sfx("level"); } });
   document.activeElement && document.activeElement.blur(); // no card looks preselected
   const t0 = performance.now();
@@ -8055,7 +8160,7 @@ function drawBuild(q) {
   // inside the walls, off the street
   for (let k = 0; k < 3; k++) { ctx.fillStyle = "#d8b47a"; ctx.strokeStyle = INK; ctx.lineWidth = 1.2; ctx.fillRect(X + 8 + k * 2, B - 16 - k * 5, 34, 5); ctx.strokeRect(X + 8 + k * 2, B - 16 - k * 5, 34, 5); }
   ctx.fillStyle = "#c98a63"; for (let k = 0; k < 4; k++) { ctx.fillRect(X + W - 38 + k * 2, B - 16 - k * 5, 28, 5); ctx.strokeRect(X + W - 38 + k * 2, B - 16 - k * 5, 28, 5); }
-  ctx.fillStyle = "#f1e4bf"; ctx.lineWidth = 1.5; ctx.fillRect(mid - 40, Y + 14, 80, 20); ctx.strokeRect(mid - 40, Y + 14, 80, 20); ctx.fillStyle = INK; ctx.font = `13px ${FONT}`; ctx.textAlign = "center"; ctx.fillText("Coming soon", mid, Y + 29);
+  // v141: the "Coming soon" sign is gone (Lee: an App Store reviewer could read it as unfinished). It's just a neighbor's house going up
 }
 function drawShop(q, label, smoke) {
   const X = q.x, Y = q.y, W = q.w, H = q.h, B = Y + H, mid = X + W / 2, C = q.color, roofH = H * 0.85;
@@ -9971,7 +10076,8 @@ function frame(now) {
 const KEYS_TIP = { id: "keys", text: "Keyboard controls\nMove: WASD or arrow keys\nAttack / Talk: Space, J or E\n" + (desk ? "Ability bar: keys 1 to 9 (Dodge 1, Whirl 2, Potion 3). Drag the slots to rearrange them" : "Dodge: K or Shift\nWhirl: L\nPotion: H") + "\nBag B, Map M, Quests Q, Talents T, Achievements Y, Pets P", target: null };
 const TIPS = [
   { id: "move", text: "Welcome! Tips like this one will pop up as you need them.\n" + (desk ? "Use WASD or the arrow keys to walk." : "Drag on the left side of the screen to walk."), target: null, when: () => true },
-  { id: "talk", text: "Walk up to Elder Quill by the well (the gold ! over the head) and tap Talk.", target: "btnAttack", when: () => true, done: () => !!quests.q1 },
+  { id: "talk", text: "Walk up to Elder Quill by the well (the gold ! over the head) and tap Talk.", target: "btnAttack", when: () => true, done: () => !!quests.q0 || !!quests.q1 },
+  { id: "scraps", text: "Walk north of the houses and pick up the three torn map pieces. Just walk over them.", target: null, when: () => quests.q0?.state === "active", done: () => quests.q0?.state !== "active" },
   { id: "attack", text: "Head north to the meadow and tap Attack on a scribble. Every third hit lands harder.", target: "btnAttack", when: () => !!quests.q1 },
   { id: "dodge", text: "Enemies turn red right before they hit. " + (desk ? "Press Dodge on the ability bar" : "Tap Dodge") + " to roll out of the way.", target: "btnDodge", when: () => player.tut.includes("attack") },
   { id: "potion", text: "Health is low! " + (desk ? "Press Potion on the ability bar" : "Tap Potion") + " to heal.", target: "btnPotion", when: () => player.hp < stats().maxHp * 0.5 && POTIONS.some(p => player.bag[p]) && !player.dead },
