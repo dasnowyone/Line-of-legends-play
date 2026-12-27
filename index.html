@@ -143,6 +143,7 @@ body.desk #itemrow, body.cine #itemrow, body.mapopen #itemrow, body.charopen #it
 #skillcol .nb .ic { top: 5px; width: 24px; height: 24px; margin-left: -12px; }
 #skillcol .nb .l { font-size: 12px; bottom: 3px; }
 #skillcol .nb:nth-child(odd) { rotate: -1.4deg; }
+body.inking #mapbox, body.inking #menu, body.inking #toasts { opacity: 0; pointer-events: none; }
 #skillcol .nb.inkb { border-style: dashed; } #skillcol .nb.inkb.on { background: var(--ink); color: var(--card); }
 body.desk #skillcol, body.cine #skillcol, body.mapopen #skillcol, body.charopen #skillcol { display: none; }
 body.skedit #skillcol .nb { animation: skwig .3s ease-in-out infinite alternate; }
@@ -5689,7 +5690,7 @@ function showStore() {
 const SHOP_TABS = [["mount", "Steeds"], ["coat", "Coats"], ["weapon", "Weapons"], ["head", "Head"], ["body", "Body"], ["hands", "Hands"], ["feet", "Feet"], ["use", "Potions"], ["dye", "Dyes"], ["recipe", "Patterns"], ["sell", "Sell"], ["forge", "Forge"]];
 const shopCat = id => ITEMS[id].slot || (ITEMS[id].scroll ? "recipe" : ITEMS[id].dye ? "dye" : ITEMS[id].mount ? "mount" : ITEMS[id].coat ? "coat" : "use");
 let shopTab = {};
-const GAME_VER = 137; // shown in the Bag so Lee can tell which version the phone has
+const GAME_VER = 138; // shown in the Bag so Lee can tell which version the phone has
 // Sell all (Lee): every spare gear piece in the bag; never worn gear, quest items, materials or blueprints
 let sellAllAsk = false;
 const sellGear = () => Object.entries(player.bag).filter(([id, c]) => c > 0 && ITEMS[id].slot && !ITEMS[id].quest && !questKeeps(id));
@@ -6104,8 +6105,10 @@ function drawInk() {
   if (ink.on) {
     ctx.fillStyle = "rgba(244,236,214,.28)"; ctx.fillRect(0, 0, cssW, cssH);
     ctx.font = `${Math.round(Math.min(20, cssW / 27))}px ${FONT}`; ctx.textAlign = "center"; ctx.lineWidth = 4; ctx.strokeStyle = PAPER; ctx.fillStyle = INK;
-    const msg = "Draw: circle = Ward, line = Lance, zigzag = Lightning"; ctx.strokeText(msg, cssW / 2, 96); ctx.fillText(msg, cssW / 2, 96);
-    ctx.fillStyle = "rgba(27,27,32,.55)"; ctx.fillRect(cssW / 2 - 90, 108, 180 * Math.max(0, ink.t / INK_TIME), 5);
+    // Lee (v138): the quest box covered this line. While drawing, the quest box, map and menu row step aside, and the line sits under the health box
+    const ty = (parseFloat(getComputedStyle(document.body).getPropertyValue("--hudb")) || 96) + 14;
+    const msg = "Draw: circle = Ward, line = Lance, zigzag = Lightning"; ctx.strokeText(msg, cssW / 2, ty); ctx.fillText(msg, cssW / 2, ty);
+    ctx.fillStyle = "rgba(27,27,32,.55)"; ctx.fillRect(cssW / 2 - 90, ty + 12, 180 * Math.max(0, ink.t / INK_TIME), 5);
   }
   const P = ink.on ? ink.pts : ink.fade && ink.fade.pts, a = ink.on ? 1 : ink.fade ? ink.fade.t / 0.6 : 0;
   if (P && P.length > 1 && a > 0) { ctx.globalAlpha = a; ctx.strokeStyle = ink.on || ink.fade.ok ? INK : SOFT; ctx.lineWidth = 7; ctx.lineCap = ctx.lineJoin = "round"; ctx.beginPath(); ctx.moveTo(P[0][0], P[0][1]); for (const q of P) ctx.lineTo(q[0], q[1]); ctx.stroke(); ctx.globalAlpha = 1; ctx.lineCap = ctx.lineJoin = "butt"; }
