@@ -210,7 +210,8 @@ body.desk #btnDodge, body.desk #btnSkill, body.desk #btnPotion, body.desk #btnMa
 }
 #panel.full { padding: 0; }
 .sheet.mapfull { width: 100vw; height: 100vh; height: 100dvh; max-width: none; max-height: none; border: 0; border-radius: 0; padding: 0; display: flex; align-items: center; justify-content: center; box-sizing: border-box; overflow: hidden; background: #1b1b20; }
-.mapwrap { position: relative; height: min(100vh, calc(100vw * 4 / 3)); height: min(100dvh, calc(100vw * 4 / 3)); aspect-ratio: 3 / 4; }
+/* Lee (v139): the big map fills the whole screen; the map itself keeps its shape and you drag to see the rest */
+.mapwrap { position: relative; width: 100vw; height: 100vh; height: 100dvh; }
 .mapwrap canvas { width: 100%; height: 100%; display: block; background: var(--card); touch-action: none; cursor: pointer; transform-origin: 0 0; }
 .mapzoom { position: absolute; inset: 0; overflow: hidden; }
 .mapzoombtns { display: flex; gap: 6px; } .mapzoombtns button { min-width: 38px; }
@@ -5690,7 +5691,7 @@ function showStore() {
 const SHOP_TABS = [["mount", "Steeds"], ["coat", "Coats"], ["weapon", "Weapons"], ["head", "Head"], ["body", "Body"], ["hands", "Hands"], ["feet", "Feet"], ["use", "Potions"], ["dye", "Dyes"], ["recipe", "Patterns"], ["sell", "Sell"], ["forge", "Forge"]];
 const shopCat = id => ITEMS[id].slot || (ITEMS[id].scroll ? "recipe" : ITEMS[id].dye ? "dye" : ITEMS[id].mount ? "mount" : ITEMS[id].coat ? "coat" : "use");
 let shopTab = {};
-const GAME_VER = 138; // shown in the Bag so Lee can tell which version the phone has
+const GAME_VER = 139; // shown in the Bag so Lee can tell which version the phone has
 // Sell all (Lee): every spare gear piece in the bag; never worn gear, quest items, materials or blueprints
 let sellAllAsk = false;
 const sellGear = () => Object.entries(player.bag).filter(([id, c]) => c > 0 && ITEMS[id].slot && !ITEMS[id].quest && !questKeeps(id));
@@ -5907,12 +5908,20 @@ function showMap(from) {
   const c = document.getElementById("bigmap"), tip = document.getElementById("mapTip"), box = c.parentNode;
   // Lee: pinch or tap +/- to zoom the map, drag to move around it once zoomed in. It opens zoomed in on you
   const z = { k: 1, x: 0, y: 0 }, pts = new Map(); let pinch = null, drag = null, dragged = false;
-  const apply = () => { const W = box.clientWidth, H = box.clientHeight; z.k = Math.max(1, Math.min(6, z.k)); z.x = Math.min(0, Math.max(W - W * z.k, z.x)); z.y = Math.min(0, Math.max(H - H * z.k, z.y));
+  // the map is 3:4; at zoom 1 it covers the whole screen, and zooming out can show all of it at once
+  let cw = 0, ch = 0, kmin = 1;
+  const fit = () => { const W = box.clientWidth || innerWidth, H = box.clientHeight || innerHeight; cw = Math.max(W, H * 3 / 4); ch = cw * 4 / 3; c.style.width = cw + "px"; c.style.height = ch + "px"; kmin = Math.min(1, W / cw, H / ch); };
+  fit();
+  const apply = () => { const W = box.clientWidth, H = box.clientHeight; z.k = Math.max(kmin, Math.min(6, z.k));
+    const sw = cw * z.k, sh = ch * z.k;
+    z.x = sw >= W ? Math.min(0, Math.max(W - sw, z.x)) : (W - sw) / 2; z.y = sh >= H ? Math.min(0, Math.max(H - sh, z.y)) : (H - sh) / 2;
     c.style.transform = `translate(${z.x}px, ${z.y}px) scale(${z.k})`; tip.hidden = true; };
-  const zoomAt = (k, px, py) => { const k0 = z.k; z.k = Math.max(1, Math.min(6, k)); z.x = px - (px - z.x) * z.k / k0; z.y = py - (py - z.y) * z.k / k0; apply(); };
+  const zoomAt = (k, px, py) => { const k0 = z.k; z.k = Math.max(kmin, Math.min(6, k)); z.x = px - (px - z.x) * z.k / k0; z.y = py - (py - z.y) * z.k / k0; apply(); };
   const local = e => { const b = box.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
   { const W = box.clientWidth, H = box.clientHeight, M = MAPS.world, m = map.id === "world" ? player : null;
-    if (m) { z.k = 2.5; z.x = W / 2 - m.x / M.w * W * z.k; z.y = H / 2 - m.y / M.w * W * z.k; apply(); } }
+    if (m) { z.k = 2.5; z.x = W / 2 - m.x / M.w * cw * z.k; z.y = H / 2 - m.y / M.w * cw * z.k; } apply(); }
+  // turning the phone with the map open: fit it to the new screen
+  const refit = () => { if (!document.body.contains(c)) return removeEventListener("resize", refit); fit(); apply(); }; addEventListener("resize", refit);
   document.getElementById("mapIn").onclick = e => { e.stopPropagation(); zoomAt(z.k * 1.6, box.clientWidth / 2, box.clientHeight / 2); };
   document.getElementById("mapOut").onclick = e => { e.stopPropagation(); zoomAt(z.k / 1.6, box.clientWidth / 2, box.clientHeight / 2); };
   c.addEventListener("wheel", e => { e.preventDefault(); const [px, py] = local(e); zoomAt(z.k * Math.exp(-e.deltaY * 0.0015), px, py); }, { passive: false });
