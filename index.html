@@ -5689,7 +5689,7 @@ function showStore() {
 const SHOP_TABS = [["mount", "Steeds"], ["coat", "Coats"], ["weapon", "Weapons"], ["head", "Head"], ["body", "Body"], ["hands", "Hands"], ["feet", "Feet"], ["use", "Potions"], ["dye", "Dyes"], ["recipe", "Patterns"], ["sell", "Sell"], ["forge", "Forge"]];
 const shopCat = id => ITEMS[id].slot || (ITEMS[id].scroll ? "recipe" : ITEMS[id].dye ? "dye" : ITEMS[id].mount ? "mount" : ITEMS[id].coat ? "coat" : "use");
 let shopTab = {};
-const GAME_VER = 136; // shown in the Bag so Lee can tell which version the phone has
+const GAME_VER = 137; // shown in the Bag so Lee can tell which version the phone has
 // Sell all (Lee): every spare gear piece in the bag; never worn gear, quest items, materials or blueprints
 let sellAllAsk = false;
 const sellGear = () => Object.entries(player.bag).filter(([id, c]) => c > 0 && ITEMS[id].slot && !ITEMS[id].quest && !questKeeps(id));
@@ -6771,7 +6771,8 @@ function abarHud(pots) {
 const pad2 = document.getElementById("pad2"); let pad2Lv = -1;
 // Arc slots: angles measured from the Attack button's center, 180 = straight left, 90 = straight up
 const skillcol = document.getElementById("skillcol"); let skHold = null, skPick = null, skTutPause = false, skTop = -1, skK = -1;
-const skOrder = () => { const have = Object.keys(SKILLS).filter(k => player.level >= SKILLS[k].lv), o = (player.skOrder || []).filter(k => have.includes(k));
+// Ink spells sit in the same column as "ink", so they can be held and swapped like the skills (Lee, v137)
+const skOrder = () => { const have = [...Object.keys(SKILLS).filter(k => player.level >= SKILLS[k].lv), ...(player.level >= INK_LV ? ["ink"] : [])], o = (player.skOrder || []).filter(k => have.includes(k));
   for (const k of have) if (!o.includes(k)) o.push(k); return o; };
 function skEditOff() { document.body.classList.remove("skedit"); skPick = null; for (const x of skillcol.children) x.classList.remove("pick"); }
 function pad2Hud() {
@@ -6779,24 +6780,21 @@ function pad2Hud() {
   if (pad2Lv !== p.level) {
     pad2Lv = p.level; skillcol.innerHTML = ""; skEditOff();
     for (const k of skOrder()) {
-      const S = SKILLS[k], b = document.createElement("button"); b.type = "button"; b.className = "nb"; b.dataset.k = k; b.setAttribute("aria-label", S.name + ". Hold to move it");
-      b.innerHTML = `<span class="ic">${NB_ICON(S.short)}</span><span class="l">${S.short}</span><i class="cd"></i>`;
+      const ink1 = k === "ink", S = ink1 ? { name: "Ink spells. Tap, then draw a shape", short: "Ink" } : SKILLS[k], b = document.createElement("button"); b.type = "button"; b.className = ink1 ? "nb inkb" : "nb"; b.dataset.k = k; b.setAttribute("aria-label", S.name + ". Hold to move it");
+      b.innerHTML = `<span class="ic">${NB_ICON(ink1 ? "Quill" : S.short)}</span><span class="l">${S.short}</span><i class="cd"></i>`;
       b.addEventListener("pointerdown", ev => { ev.preventDefault(); ev.stopPropagation();
         // picking where it goes: tap another skill to swap, or the same one to stop
         if (skPick) { if (skPick !== k) { const o = skOrder(), i = o.indexOf(skPick), j = o.indexOf(k); [o[i], o[j]] = [o[j], o[i]]; player.skOrder = o; save(); sfx("coin"); pad2Lv = -1; } skEditOff(); return; }
         clearTimeout(skHold); skHold = setTimeout(() => { skHold = null; document.body.classList.add("skedit"); skPick = k; b.classList.add("pick"); sfx("coin"); toast("Now tap the skill to swap with. Tap this one again to stop"); }, 550); });
-      const up = () => { if (skHold) { clearTimeout(skHold); skHold = null; useSkill(k); } };
+      const up = () => { if (skHold) { clearTimeout(skHold); skHold = null; ink1 ? inkOpen() : useSkill(k); } };
       b.addEventListener("pointerup", ev => { ev.stopPropagation(); up(); });
       for (const e of ["pointercancel", "pointerleave"]) b.addEventListener(e, () => { clearTimeout(skHold); skHold = null; });
       skillcol.appendChild(b);
     }
-    if (p.level >= INK_LV) { const b = document.createElement("button"); b.type = "button"; b.className = "nb inkb"; b.setAttribute("aria-label", "Ink spells. Tap, then draw a shape");
-      b.innerHTML = `<span class="ic">${NB_ICON("Quill")}</span><span class="l">Ink</span><i class="cd"></i>`;
-      b.addEventListener("pointerdown", ev => { ev.preventDefault(); ev.stopPropagation(); if (skPick) return skEditOff(); inkOpen(); });
-      skillcol.appendChild(b); }
+
     // the first one: stop the game and show how it works (Lee)
     if (skillcol.children.length && !p.tut.includes("skillcol") && window.__started) {
-      p.tut.push("skillcol"); save(); const S = SKILLS[skillcol.children[0].dataset.k];
+      p.tut.push("skillcol"); save(); const S = SKILLS[skOrder().find(x => SKILLS[x])];
       setTimeout(() => { paused = true; skTutPause = true;
         openPanel(`<h2>New skill: ${S.name}</h2><p>${S.desc || ""}</p><p>${sideways() ? "New skills line up along the bottom, next to Attack," : "New skills line up down the right side of the screen, under your quest,"} one at a time as you unlock them. Tap one to use it.</p>
           <p><b>Want them in a different order?</b> Press and hold a skill until it wiggles, then tap the skill you want it to trade places with.</p>
