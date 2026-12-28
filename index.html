@@ -11176,6 +11176,15 @@ const SPECS = {
   mage: [{ id: "pyro", name: "Pyromancer", line: "The flame. Spells hit 20% harder and set foes burning" },
     { id: "frost", name: "Frostweaver", line: "The ice. Spells chill foes, 1 in 8 freezes them solid, and you take 15% less damage" }],
 };
+// what each spec does, in full, so the choice isn't a guess (Lee: "we need details to show the difference")
+const SPEC_INFO = {
+  guardian: { role: "Tank", does: ["Take 20% less damage from everything", "15% more health"], best: "Bosses, the raid, and playing it safe", gives: "No extra damage, so fights take longer" },
+  berserker: { role: "Damage", does: ["Hit 25% harder", "Heal 3% of all the damage you deal", "Below half health, hit 15% harder still"], best: "Fast questing and grinding", gives: "No damage cut, so you stay alive by hitting" },
+  beast: { role: "Pet", does: ["Your wolf hits 80% harder", "Your wolf pins a foe off you every 3 seconds, not 5", "Each wolf bite heals you 1% of your health"], best: "Staying safe while enemies close in", gives: "Your own arrows get nothing extra, and it needs Kestrel's wolf" },
+  marks: { role: "Ranged damage", does: ["Arrows hit 20% harder", "You shoot a little farther", "1 in 5 arrows hits a second time for 60%"], best: "Bosses, and picking enemies off from far away", gives: "No healing, and your wolf gets nothing extra" },
+  pyro: { role: "Damage", does: ["Spells hit 20% harder", "Spells set foes burning for 3 seconds of extra damage"], best: "Killing things fast", gives: "No protection, so you stay as fragile as ever" },
+  frost: { role: "Control", does: ["Spells slow foes for 1.5 seconds", "1 in 8 spells freezes a foe solid for a moment (bosses only slow)", "Take 15% less damage"], best: "Crowds, and staying alive", gives: "No extra damage, so kills take longer" },
+};
 const SPEC_LV = 30;
 const spec = () => player.cls && player.level >= SPEC_LV ? (player.st.spec || null) : null;
 const specName = () => { const s = spec(); return s ? SPECS[cls()].find(o => o.id === s).name : null; };
@@ -11187,9 +11196,9 @@ function showSpecPick() {
       if (cur === o.id) return; if (cur) { if (player.coins < cost) { toast("Not enough coins"); return; } player.coins -= cost; }
       player.st.spec = o.id; save(); closePanel(); sfx("level"); fx.push({ kind: "ring", x: player.x, y: player.y, r: 120, life: 0.8, max: 0.8, color: GOLD });
       banner(`You are a ${o.name}!`, o.line.replace(/^The \w+\. /, "")); };
-    const hunterNote = o.id === "beast" && !hasWolf() ? " Needs the wolf from Huntress Kestrel." : "";
-    return `<div class="item"><div><b>${o.name}</b>${cur === o.id ? " <span class=\"coins\">(yours)</span>" : ""}<small>${esc(o.line)}.${hunterNote}</small></div><button type="button" data-act="sp_${o.id}" ${cur === o.id ? "disabled" : ""}>${cur === o.id ? `${o.name} (yours)` : cur ? `Switch to ${o.name}` : o.name}</button></div>`; }).join("");
-  openPanel(`<h2>${cur ? "Your spec" : "Choose your spec"}</h2><p class="soft">${cur ? `Switching costs ${cost.toLocaleString()} coins${canPay ? "" : ", which you don't have yet"}.` : `Level ${SPEC_LV}: tap the one you want your ${CLASSES[cls()].name.toLowerCase()} to be. You can switch later at the Spec button in More, for coins.`}</p>
+    const I = SPEC_INFO[o.id];
+    return `<div class="item"><div><b>${o.name}</b> <span class="coins">${I.role}</span>${cur === o.id ? " <span class=\"soft\">(yours)</span>" : ""}<small>${I.does.map(d => "&bull; " + esc(d)).join("<br>")}<br><b>Best for:</b> ${esc(I.best)}<br><b>You give up:</b> ${esc(I.gives)}</small></div><button type="button" data-act="sp_${o.id}" ${cur === o.id ? "disabled" : ""}>${cur === o.id ? `${o.name} (yours)` : cur ? `Switch to ${o.name}` : o.name}</button></div>`; }).join("");
+  openPanel(`<h2>${cur ? "Your spec" : "Choose your spec"}</h2><p class="soft">${cur ? `Switching costs ${cost.toLocaleString()} coins${canPay ? "" : ", which you don't have yet"}.` : `Level ${SPEC_LV}: your ${CLASSES[cls()].name.toLowerCase()} keeps every skill. A spec adds the bonuses below. You can switch later at the Spec button in More, for coins.`}</p>
     <div class="list">${rows}</div><div class="row"><button data-act="close" type="button">${cur ? "Close" : "Decide later"}</button></div>`, acts);
 }
 let specAsked = false;
