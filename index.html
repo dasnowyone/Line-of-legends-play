@@ -5968,7 +5968,7 @@ function showChar(pick) {
     ctx = pc;
     try {
       pc.translate(ox, oy); pc.scale(k, k);
-      if (st) { drawHorse(0, 0, f, false, steedColor()); stickFigure(-f * 2, -30, { ...look, swing: 0, ride: true }); }
+      if (st) { mountDraw(0, 0, f, false); stickFigure(-f * 2, -30, { ...look, swing: 0, ride: true }); }
       else stickFigure(0, Math.sin(t * 2) * 0.6, look);
       if (pt) { Object.assign(PET_POS, { x: f * (st ? 50 : 44), y: st ? 8 : 0, face: st ? f : -f, moving: false }); drawPet(); }
     } finally { ctx = old; Object.assign(PET_POS, keep); }
@@ -9356,7 +9356,7 @@ function drawPlayer() {
   ctx.globalAlpha = p.dodgeT > 0 || (p.graceT > 0 && clock * 8 % 2 < 1) ? 0.45 : 1;
   if (p.ride) drawCartPlayer(p);
   else if (map.vehicle) drawVehiclePlayer(p);
-  else if (riding()) { drawSteedGlow(p.x, p.y); drawHorse(p.x, p.y, p.facing, p.moving, steedColor()); stickFigure(p.x - p.facing * 2, p.y - 30, { ...heroLook(), moving: false, ride: true }); }
+  else if (riding()) { drawSteedGlow(p.x, p.y); mountDraw(p.x, p.y, p.facing, p.moving); stickFigure(p.x - p.facing * 2, p.y - 30, { ...heroLook(), moving: false, ride: true }); }
   else stickFigure(p.x, p.y, heroLook());
   ctx.globalAlpha = 1;
   if (p.skillT > 0) { ctx.strokeStyle = `rgba(27,27,32,${p.skillT * 2})`; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(p.x, p.y - 30, 60, clock * 20, clock * 20 + 4); ctx.stroke(); }
@@ -11188,9 +11188,9 @@ function showSpecPick() {
       player.st.spec = o.id; save(); closePanel(); sfx("level"); fx.push({ kind: "ring", x: player.x, y: player.y, r: 120, life: 0.8, max: 0.8, color: GOLD });
       banner(`You are a ${o.name}!`, o.line.replace(/^The \w+\. /, "")); };
     const hunterNote = o.id === "beast" && !hasWolf() ? " Needs the wolf from Huntress Kestrel." : "";
-    return `<div class="item"><div><b>${o.name}</b>${cur === o.id ? " <span class=\"coins\">(yours)</span>" : ""}<small>${esc(o.line)}.${hunterNote}</small></div><button type="button" data-act="sp_${o.id}" ${cur === o.id ? "disabled" : ""}>${cur === o.id ? "Chosen" : cur ? "Switch" : "Choose"}</button></div>`; }).join("");
-  openPanel(`<h2>${cur ? "Your spec" : "Choose your spec"}</h2><p class="soft">${cur ? `Switching costs ${cost.toLocaleString()} coins${canPay ? "" : ", which you don't have yet"}.` : `Level ${SPEC_LV}: pick how your ${CLASSES[cls()].name.toLowerCase()} fights. You can switch later at the Spec button in More, for coins.`}</p>
-    <div class="list">${rows}</div><div class="row"><button data-act="close" type="button">${cur ? "Close" : "Later"}</button></div>`, acts);
+    return `<div class="item"><div><b>${o.name}</b>${cur === o.id ? " <span class=\"coins\">(yours)</span>" : ""}<small>${esc(o.line)}.${hunterNote}</small></div><button type="button" data-act="sp_${o.id}" ${cur === o.id ? "disabled" : ""}>${cur === o.id ? `${o.name} (yours)` : cur ? `Switch to ${o.name}` : o.name}</button></div>`; }).join("");
+  openPanel(`<h2>${cur ? "Your spec" : "Choose your spec"}</h2><p class="soft">${cur ? `Switching costs ${cost.toLocaleString()} coins${canPay ? "" : ", which you don't have yet"}.` : `Level ${SPEC_LV}: tap the one you want your ${CLASSES[cls()].name.toLowerCase()} to be. You can switch later at the Spec button in More, for coins.`}</p>
+    <div class="list">${rows}</div><div class="row"><button data-act="close" type="button">${cur ? "Close" : "Decide later"}</button></div>`, acts);
 }
 let specAsked = false;
 setInterval(() => { if (window.__started && player.cls && player.level >= SPEC_LV && !player.st.spec && !specAsked && panel.hidden && !cine && !classPicking && !player.dead && map.id === "world") { specAsked = true; showSpecPick(); } }, 2500);
@@ -11216,11 +11216,11 @@ function v5Tick(dt) {
 }
 // ---------- Rare mounts: bosses, elites and champions can drop one ----------
 const RARE_STEEDS = {
-  steed_bramble: { name: "Bramblebuck", spd: 25, color: "#5f8a3c", glow: "rgba(110,190,80,.35)", from: "Elites and champions from level 10", desc: "A forest stag grown from bramble. 25% faster outdoors" },
-  steed_cinder: { name: "Cinderhoof", spd: 32, color: "#c8502a", glow: "rgba(240,120,40,.4)", from: "Bosses of the Ember Wastes, and Pyrax", desc: "Its hooves leave little fires. 32% faster outdoors" },
-  steed_prism: { name: "Prism Stag", spd: 32, color: "#b9a8f0", glow: "rgba(170,140,250,.4)", from: "Bosses of the Shardfields", desc: "It rings like a bell when it runs. 32% faster outdoors" },
-  steed_blot: { name: "Inkmare", spd: 33, color: "#1d1b26", glow: "rgba(90,60,140,.45)", from: "Bosses of the Blotlands and the Inkstone Keep", desc: "Drips ink and never tires. 33% faster outdoors" },
-  steed_unwritten: { name: "The Unwritten Steed", spd: 35, color: "#f4f1ea", glow: "rgba(240,150,190,.45)", from: "The Eraser King, Remade, in the King's Citadel", desc: "Drawn in pen, so it never fades. 35% faster outdoors" },
+  steed_bramble: { name: "Bramblebuck", kind: "stag", spd: 25, color: "#8a6a3c", glow: "rgba(110,190,80,.35)", from: "Elites and champions from level 10", desc: "A forest stag with antlers of living bramble. 25% faster outdoors" },
+  steed_cinder: { name: "Cinderhoof", kind: "fire", spd: 32, color: "#5a1e18", glow: "rgba(240,120,40,.4)", from: "Bosses of the Ember Wastes, and Pyrax", desc: "A fire horse with a burning mane and blazing hooves. 32% faster outdoors" },
+  steed_prism: { name: "Prism Unicorn", kind: "unicorn", spd: 32, color: "#f4f0ff", glow: "rgba(170,140,250,.4)", from: "Bosses of the Shardfields", desc: "A crystal-horned unicorn that rings like a bell when it runs. 32% faster outdoors" },
+  steed_blot: { name: "Inkwing Drake", kind: "drake", spd: 33, color: "#25203a", glow: "rgba(90,60,140,.45)", from: "Bosses of the Blotlands and the Inkstone Keep", desc: "A young ink dragon, wings and all. 33% faster outdoors" },
+  steed_unwritten: { name: "The Unwritten Pegasus", kind: "pegasus", spd: 35, color: "#f4f1ea", glow: "rgba(240,150,190,.45)", from: "The Eraser King, Remade, in the King's Citadel", desc: "A winged steed drawn in pen, so it never fades. 35% faster outdoors" },
 };
 for (const [id, st] of Object.entries(RARE_STEEDS)) { STEEDS[id] = { ...st, lvl: 1, price: 0, rare: true }; ITEMS[id] = { ...STEEDS[id], mount: true, desc: st.desc + ". A rare mount" }; }
 const zoneOfFoe = f => map.id === "world" ? map.zoneAt(f.x, f.y).id : map.id;
@@ -11249,6 +11249,79 @@ function showMounts() {
     return `<div class="item"><div>${got ? (S.rare ? `<span class="rare">${esc(S.name)}</span>` : esc(S.name)) : S.rare ? "??? <span class=\"soft\">rare</span>" : esc(S.name)}<small>${got || !S.rare ? `${S.spd}% faster outdoors` : ""}${S.rare && !got ? `Drops from: ${esc(S.from)}` : ""}${!got && !S.rare ? " &middot; sold at the stables" : ""}</small></div>${got ? `<button type="button" data-act="ride_${id}" ${cur === id ? "disabled" : ""}>${cur === id ? "Riding" : "Ride"}</button>` : ""}</div>`; }).join("");
   openPanel(`<h2>Journal</h2><div class="row"><button type="button" data-act="mon">Monsters</button><button type="button" data-act="rf">Rare finds</button><button type="button" disabled>Mounts</button></div>
     <p class="soft">${Object.keys(RARE_STEEDS).filter(id => own.includes(id)).length} of ${Object.keys(RARE_STEEDS).length} rare mounts found.</p><div class="list">${rows}</div><div class="row"><button data-act="close" type="button">Close</button></div>`, acts);
+}
+// v145 (Lee: "the rare mounts should look different, better than regular mounts... flaming manes, more muscular, dragons, unicorns")
+function mountDraw(x, y, f, moving) { const id = bestSteed(); if (STEEDS[id] && STEEDS[id].rare) drawRareMount(id, x, y, f, moving); else drawHorse(x, y, f, moving, steedColor()); }
+function drawRareMount(id, x, y, f, moving) {
+  const S = STEEDS[id], kind = S.kind, t = clock * (moving ? 14 : 0), g = Math.sin(t) * 9, g2 = Math.cos(t) * 9, ck = clock;
+  ctx.save(); ctx.translate(x, y); ctx.lineCap = "round"; ctx.lineJoin = "round";
+  const flame = (bx, by, len, dir, cols) => { for (let i = 0; i < cols.length; i++) { const w = (cols.length - i) * 3.2, fl = Math.sin(ck * 14 + bx + i) * 4;
+      ctx.fillStyle = cols[i]; ctx.beginPath(); ctx.moveTo(bx - w, by); ctx.quadraticCurveTo(bx - dir * len * 0.4 + fl, by - len * 0.6, bx - dir * len * 0.2 + fl * 1.5, by - len * (1 - i * 0.18)); ctx.quadraticCurveTo(bx + w * 0.5, by - len * 0.4, bx + w, by); ctx.closePath(); ctx.fill(); } };
+  const wing = (bx, by, span, col, feather) => { const flap = Math.sin(ck * (moving ? 10 : 3)) * 0.35;
+    for (const side of [-1, 1]) { ctx.save(); ctx.translate(bx + side * 4, by); ctx.rotate(-f * (0.5 + side * 0.25) + flap * side); ctx.fillStyle = col; ctx.strokeStyle = INK; ctx.lineWidth = 2.2; ctx.globalAlpha = side < 0 ? 0.75 : 1;
+      ctx.beginPath(); ctx.moveTo(0, 0);
+      if (feather) { ctx.quadraticCurveTo(-span * 0.3, -span * 0.9, -f * span * 0.1, -span); for (let k = 0; k < 4; k++) ctx.quadraticCurveTo(f * span * (0.15 + k * 0.12), -span * (0.85 - k * 0.2), f * span * (0.2 + k * 0.12), -span * (0.7 - k * 0.2)); }
+      else { ctx.lineTo(-f * span * 0.2, -span); ctx.lineTo(f * span * 0.15, -span * 0.65); ctx.lineTo(f * span * 0.3, -span * 0.75); ctx.lineTo(f * span * 0.35, -span * 0.35); ctx.lineTo(f * span * 0.5, -span * 0.4); }
+      ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore(); } };
+  const body = (col, dark) => { ctx.strokeStyle = INK; ctx.lineWidth = 4.5;
+    // thick, muscular legs with hooves
+    for (const [lx, ph] of [[-22, g], [-14, -g2], [16, g2], [24, -g]]) { ctx.strokeStyle = dark; ctx.lineWidth = 7; line(f * lx, -28, f * lx + ph, -3); ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.fillStyle = INK; ctx.beginPath(); ctx.ellipse(f * lx + ph, -1, 5, 3, 0, 0, 7); ctx.fill(); }
+    ctx.fillStyle = col; ctx.strokeStyle = INK; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.ellipse(-f * 16, -36, 20, 15, 0, 0, 7); ctx.fill(); ctx.stroke(); // rump
+    ctx.beginPath(); ctx.ellipse(f * 14, -38, 22, 17, 0, 0, 7); ctx.fill(); ctx.stroke(); // big chest
+    ctx.beginPath(); ctx.ellipse(0, -35, 26, 12, 0, 0, 7); ctx.fill(); // join, no seam
+    ctx.strokeStyle = "rgba(0,0,0,.18)"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(f * 16, -36, 11, 0.6, 2.4); ctx.stroke(); ctx.beginPath(); ctx.arc(-f * 18, -34, 9, 0.6, 2.4); ctx.stroke(); };
+  const neckHead = (col, long) => { ctx.fillStyle = col; ctx.strokeStyle = INK; ctx.lineWidth = 2.5; const L = long ? 10 : 0;
+    ctx.beginPath(); ctx.moveTo(f * 24, -46); ctx.lineTo(f * (36 + L), -72 - L); ctx.lineTo(f * (48 + L), -68 - L); ctx.lineTo(f * 34, -34); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(f * (50 + L), -70 - L, 13, 7, f * 0.4, 0, 7); ctx.fill(); ctx.stroke(); return [f * (50 + L), -70 - L]; };
+  const eye = (hx, hy, c) => { ctx.fillStyle = c || INK; ctx.beginPath(); ctx.arc(hx, hy - 3, 2, 0, 7); ctx.fill(); };
+  if (kind === "stag") {
+    ctx.strokeStyle = "#5a7a2a"; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(-f * 34, -38); ctx.lineTo(-f * 42, -30); ctx.stroke(); // stubby leafy tail
+    ctx.fillStyle = "#7fb04a"; ctx.beginPath(); ctx.ellipse(-f * 43, -29, 6, 4, 0.5, 0, 7); ctx.fill();
+    body(S.color, "#4a3424"); const [hx, hy] = neckHead(S.color);
+    ctx.fillStyle = "#f2ead8"; for (const [sx, sy] of [[-14, -40], [-4, -42], [6, -40], [-20, -32]]) { ctx.beginPath(); ctx.arc(f * sx, sy, 2.2, 0, 7); ctx.fill(); }
+    // bramble antlers with thorns and leaves
+    ctx.strokeStyle = "#4a3a22"; ctx.lineWidth = 3;
+    for (const s of [0, 1]) { const ax = hx - f * (6 + s * 5), ay = hy - 6; ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(ax - f * 8, ay - 22); ctx.lineTo(ax - f * 18, ay - 34); ctx.moveTo(ax - f * 8, ay - 22); ctx.lineTo(ax + f * 6, ay - 34); ctx.moveTo(ax - f * 13, ay - 28); ctx.lineTo(ax - f * 24, ay - 26); ctx.stroke();
+      ctx.fillStyle = "#7fb04a"; for (const [lx, ly] of [[-18, -34], [6, -34], [-24, -26]]) { ctx.beginPath(); ctx.ellipse(ax + f * lx, ay + ly, 4, 2.5, ck * 2 + lx, 0, 7); ctx.fill(); } }
+    eye(hx + f * 2, hy);
+  } else if (kind === "fire") {
+    flame(-f * 34, -36, 34, -f, ["rgba(200,40,20,.9)", "rgba(240,110,30,.9)", "rgba(255,210,80,.95)"]); // blazing tail
+    body(S.color, "#3a1410"); const [hx, hy] = neckHead(S.color);
+    for (let i = 0; i < 4; i++) flame(f * (26 + i * 5), -48 - i * 6, 22 + (i % 2) * 6, f, ["rgba(210,50,20,.9)", "rgba(250,140,40,.9)", "rgba(255,225,110,.95)"]); // flaming mane
+    // burning hooves and a trail of embers
+    for (const lx of [-22, -14, 16, 24]) { ctx.fillStyle = `rgba(255,140,40,${0.5 + 0.3 * Math.sin(ck * 9 + lx)})`; ctx.beginPath(); ctx.arc(f * lx, -2, 5, 0, 7); ctx.fill(); }
+    if (moving) for (let i = 0; i < 4; i++) { const k = (ck * 2 + i * 0.25) % 1; ctx.fillStyle = `rgba(255,${120 + i * 30},40,${1 - k})`; ctx.beginPath(); ctx.arc(-f * (30 + k * 70), -4 - k * 26 + i * 3, 3 * (1 - k) + 1, 0, 7); ctx.fill(); }
+    eye(hx + f * 3, hy, "#ffd24a");
+  } else if (kind === "unicorn") {
+    const rb = ["#f27a8a", "#f4b24a", "#f2e46a", "#7ad08a", "#6ab0f0", "#a68ae8"];
+    rb.forEach((c, i) => { ctx.strokeStyle = c; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(-f * 32, -38 + i); ctx.quadraticCurveTo(-f * (48 + i), -30 + Math.sin(ck * 5 + i) * 4, -f * (44 + i * 2), -8 + i * 2); ctx.stroke(); });
+    body(S.color, "#9a8cc0"); const [hx, hy] = neckHead(S.color);
+    rb.forEach((c, i) => { ctx.strokeStyle = c; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(f * (24 + i * 2), -46 - i * 4); ctx.quadraticCurveTo(f * (18 + i * 2), -40 - i * 3 + Math.sin(ck * 6 + i) * 3, f * (14 + i), -32 - i * 2); ctx.stroke(); });
+    // spiral crystal horn
+    ctx.fillStyle = "#e8e0ff"; ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(hx - f * 2, hy - 7); ctx.lineTo(hx + f * 12, hy - 34); ctx.lineTo(hx + f * 6, hy - 5); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = "rgba(120,90,200,.7)"; for (let k = 1; k < 4; k++) line(hx + f * (k * 2.5), hy - 8 - k * 6, hx + f * (k * 2.5 + 4), hy - 10 - k * 6);
+    for (let i = 0; i < 5; i++) { const a = ck * 2 + i * 1.3, r = 40 + 10 * Math.sin(ck * 3 + i); ctx.fillStyle = `rgba(255,255,255,${0.5 + 0.5 * Math.sin(ck * 6 + i)})`; ctx.beginPath(); ctx.arc(Math.cos(a) * r, -40 + Math.sin(a) * r * 0.4, 2, 0, 7); ctx.fill(); }
+    eye(hx + f * 3, hy, "#6a4ab0");
+  } else if (kind === "drake") {
+    // a small ink dragon: bat wings, a long scaly neck, horns and a spade tail
+    wing(-f * 4, -44, 58, "#3a2c52", false);
+    ctx.strokeStyle = S.color; ctx.lineWidth = 9; ctx.beginPath(); ctx.moveTo(-f * 30, -36); ctx.quadraticCurveTo(-f * 56, -40 + Math.sin(ck * 4) * 6, -f * 66, -20); ctx.stroke();
+    ctx.fillStyle = "#5a3a8a"; ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-f * 62, -24); ctx.lineTo(-f * 76, -24); ctx.lineTo(-f * 68, -12); ctx.closePath(); ctx.fill(); ctx.stroke();
+    body(S.color, "#120f1a"); const [hx, hy] = neckHead(S.color, true);
+    ctx.fillStyle = "#5a3a8a"; for (let i = 0; i < 5; i++) { ctx.beginPath(); const sx = -f * 26 + f * i * 11; ctx.moveTo(sx - 4, -48 + (i > 2 ? -4 : 0)); ctx.lineTo(sx, -58 + (i > 2 ? -4 : 0)); ctx.lineTo(sx + 4, -48 + (i > 2 ? -4 : 0)); ctx.fill(); } // back spines
+    ctx.strokeStyle = "#d8cfe8"; ctx.lineWidth = 3; line(hx - f * 6, hy - 6, hx - f * 16, hy - 20); line(hx - f * 1, hy - 7, hx - f * 6, hy - 22); // horns
+    ctx.fillStyle = `rgba(150,110,220,${0.4 + 0.3 * Math.sin(ck * 5)})`; ctx.beginPath(); ctx.arc(hx + f * 14, hy + 2, 4 + Math.sin(ck * 8) * 1.5, 0, 7); ctx.fill(); // ink smoke at the nose
+    eye(hx + f * 3, hy, "#c8a0ff");
+  } else { // pegasus: drawn in pen, gold-edged feathered wings, flowing pink mane
+    ctx.strokeStyle = "#f0a6c4"; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(-f * 32, -38); ctx.quadraticCurveTo(-f * 50, -32 + Math.sin(ck * 5) * 4, -f * 46, -8); ctx.stroke();
+    body(S.color, "#c9c2b0"); wing(-f * 2, -46, 62, "#fffdf6", true);
+    const [hx, hy] = neckHead(S.color);
+    ctx.strokeStyle = "#f0a6c4"; ctx.lineWidth = 4; for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.moveTo(f * (24 + i * 4), -48 - i * 6); ctx.quadraticCurveTo(f * (16 + i * 3), -42 - i * 5 + Math.sin(ck * 6 + i) * 3, f * (12 + i * 2), -30 - i * 2); ctx.stroke(); }
+    ctx.strokeStyle = GOLD; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.ellipse(f * 14, -38, 23, 18, 0, 3.6, 5.8); ctx.stroke(); // a gold pen line along the chest
+    eye(hx + f * 3, hy);
+  }
+  ctx.restore();
 }
 // ---------- The King's Citadel: the level 50 raid. Three bosses, then the Eraser King, rubbed back together ----------
 mkFoe("cit_colossus", "The Leadstone Colossus", 51, "golem", { boss: true, scale: 3, fill: "#7a7680", speed: 80, r: 55, hpK: 5, atkK: 1.15, throws: BOSSTHROW("ink", 5, 320) });
