@@ -11335,11 +11335,91 @@ function drawRareMount(id, x, y, f, moving) {
   }
   ctx.restore();
 }
+// v146 (Lee: "Let's make new body shapes for the raid bosses"): each Citadel boss gets a body of its own
+function drawRaidBoss(f, art, ink, w, t, hover) {
+  const fc = f.facing || 1, wind = f.state === "windup" || f.state === "aim" ? 1 - f.timer / (f.wmax || 0.5) : 0, walk = f.state === "chase" ? Math.sin(t * 9) : 0;
+  const hexPath = (cx, cy, rw, rh) => { ctx.beginPath(); for (let i = 0; i < 6; i++) { const a = Math.PI / 6 + i * Math.PI / 3; ctx[i ? "lineTo" : "moveTo"](cx + Math.cos(a) * rw, cy + Math.sin(a) * rh); } ctx.closePath(); };
+  ctx.strokeStyle = ink; ctx.lineWidth = w; ctx.lineJoin = "round"; ctx.lineCap = "round";
+  if (art === "graphite") {
+    // a giant of pencil lead: hexagon pillars for legs and arms, a graphite chest with glowing rub-out cracks, and a sharpened pencil for a head
+    const lead = "#4e4b56", sheen = "rgba(255,255,255,.22)";
+    for (const [lx, ph] of [[-9, walk], [9, -walk]]) { ctx.fillStyle = lead; ctx.beginPath(); ctx.rect(lx - 5, -26 + ph * 2, 10, 26 - ph * 2); ctx.fill(); ctx.stroke(); ctx.fillStyle = sheen; ctx.fillRect(lx - 3, -24, 2, 20); }
+    ctx.fillStyle = lead; hexPath(0, -42, 22, 19); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = sheen; ctx.beginPath(); ctx.moveTo(-12, -54); ctx.lineTo(-4, -56); ctx.lineTo(-10, -32); ctx.lineTo(-16, -34); ctx.closePath(); ctx.fill();
+    const glow = 0.5 + 0.5 * Math.sin(t * 4); ctx.strokeStyle = `rgba(255,235,245,${0.55 + 0.4 * glow})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(4, -58); ctx.lineTo(8, -48); ctx.lineTo(3, -40); ctx.lineTo(10, -30); ctx.moveTo(8, -48); ctx.lineTo(15, -45); ctx.stroke();
+    ctx.strokeStyle = ink; ctx.lineWidth = w;
+    for (const s of [-1, 1]) { const up = s === fc ? wind * 14 : 0; ctx.save(); ctx.translate(s * 23, -52); ctx.rotate(s * (0.25 - up * 0.06)); ctx.fillStyle = lead; ctx.beginPath(); ctx.rect(-5, 0, 10, 24 - up); ctx.fill(); ctx.stroke();
+      hexPath(0, 28 - up, 8, 7); ctx.fill(); ctx.stroke(); ctx.restore(); }
+    // pencil head: wood cone with a graphite tip, two ember eyes
+    ctx.fillStyle = "#e8c48a"; ctx.beginPath(); ctx.moveTo(-12, -60); ctx.lineTo(12, -60); ctx.lineTo(0, -86); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = lead; ctx.beginPath(); ctx.moveTo(-4, -78); ctx.lineTo(4, -78); ctx.lineTo(0, -88); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = "rgba(160,120,70,.6)"; ctx.lineWidth = 1; for (const x of [-6, 0, 6]) line(x, -61, x * 0.4, -74); ctx.strokeStyle = ink;
+    ctx.fillStyle = `rgba(255,180,90,${0.7 + 0.3 * glow})`; ctx.beginPath(); ctx.arc(-4 + fc * 1.5, -67, 2, 0, 7); ctx.arc(4 + fc * 1.5, -67, 2, 0, 7); ctx.fill();
+    for (let i = 0; i < 3; i++) { const a = t * 1.5 + i * 2.1; ctx.fillStyle = lead; hexPath(Math.cos(a) * 34, -50 + Math.sin(a) * 10, 3, 3); ctx.fill(); }
+    return true;
+  }
+  if (art === "rasp") {
+    // Madame Rasp: a tall lady made of a steel file, with a whirling skirt of blades and a nail-file rapier
+    const steel = "#a7adb8", vio = "#b48ad6", spin = t * (f.state === "chase" ? 9 : 4);
+    for (let i = 0; i < 8; i++) { const a = spin + i * 0.785, x = Math.cos(a) * 20, y = -14 + Math.sin(a) * 6, front = Math.sin(a) > 0;
+      if (front) continue; ctx.fillStyle = "#8c929c"; ctx.beginPath(); ctx.moveTo(x - 6, y); ctx.lineTo(x + Math.cos(a) * 10, y + 10); ctx.lineTo(x + 6, y); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+    ctx.fillStyle = vio; ctx.beginPath(); ctx.moveTo(-8, -40); ctx.lineTo(8, -40); ctx.lineTo(22, -12); ctx.lineTo(-22, -12); ctx.closePath(); ctx.fill(); ctx.stroke();
+    for (let i = 0; i < 8; i++) { const a = spin + i * 0.785, x = Math.cos(a) * 20, y = -14 + Math.sin(a) * 6; if (Math.sin(a) <= 0) continue;
+      ctx.fillStyle = steel; ctx.beginPath(); ctx.moveTo(x - 6, y); ctx.lineTo(x + Math.cos(a) * 10, y + 10); ctx.lineTo(x + 6, y); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+    ctx.fillStyle = steel; ctx.beginPath(); ctx.rect(-6, -72, 12, 34); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = "rgba(60,60,70,.55)"; ctx.lineWidth = 1; for (let y = -70; y < -40; y += 4) { line(-5, y, 5, y + 3); line(5, y, -5, y + 3); } ctx.strokeStyle = ink; ctx.lineWidth = w;
+    ctx.fillStyle = "#f2e6ee"; ctx.beginPath(); ctx.ellipse(0, -80, 8, 9, 0, 0, 7); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = vio; ctx.beginPath(); ctx.arc(-fc * 3, -93, 6, 0, 7); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = INK; ctx.beginPath(); ctx.arc(fc * 3, -81, 1.5, 0, 7); ctx.fill(); ctx.strokeStyle = GOLD; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(fc * 3.5, -81, 3, 0, 7); ctx.stroke(); line(fc * 6, -80, fc * 10, -74);
+    ctx.strokeStyle = BLOOD; ctx.lineWidth = 1.5; line(fc * 1, -75, fc * 5, -75); ctx.strokeStyle = ink; ctx.lineWidth = w;
+    const ra = -0.9 + wind * 1.6 + Math.sin(t * 3) * 0.1; line(fc * 5, -66, fc * 14, -58); ctx.save(); ctx.translate(fc * 14, -58); ctx.rotate(fc * ra);
+    ctx.fillStyle = steel; ctx.beginPath(); ctx.rect(fc > 0 ? 0 : -34, -2.5, 34, 5); ctx.fill(); ctx.stroke(); ctx.restore(); line(-fc * 5, -66, -fc * 13, -52);
+    return true;
+  }
+  if (art === "inkpot") {
+    // the Ink-Drinker: a living inkwell with a toothy mouth and tentacles of wet ink
+    const k = 1 + 0.03 * Math.sin(t * 3);
+    for (let i = 0; i < 6; i++) { const a0 = i / 6 * 6.28 + 0.3, sx = Math.cos(a0) * 20, sy = -10 + Math.sin(a0) * 6, reach = 26 + wind * 14;
+      ctx.strokeStyle = "#1c1830"; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(sx, sy); ctx.quadraticCurveTo(sx + Math.cos(a0) * reach * 0.6 + Math.sin(t * 3 + i) * 6, sy - 14, sx + Math.cos(a0 + Math.sin(t * 2 + i) * 0.4) * reach, sy - 26 - Math.sin(t * 4 + i) * 8); ctx.stroke(); }
+    ctx.strokeStyle = ink; ctx.lineWidth = w;
+    ctx.save(); ctx.scale(k, 1 / k * 1.0); ctx.fillStyle = "rgba(190,210,230,.55)"; ctx.beginPath(); ctx.moveTo(-26, -6); ctx.quadraticCurveTo(-30, -40, -14, -46); ctx.lineTo(14, -46); ctx.quadraticCurveTo(30, -40, 26, -6); ctx.quadraticCurveTo(0, 4, -26, -6); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#211b3a"; ctx.beginPath(); ctx.moveTo(-24, -12); ctx.quadraticCurveTo(-26, -32 + Math.sin(t * 3) * 2, -14, -36); ctx.lineTo(14, -36 + Math.sin(t * 3 + 1) * 2); ctx.quadraticCurveTo(26, -32, 24, -12); ctx.quadraticCurveTo(0, -2, -24, -12); ctx.fill();
+    ctx.fillStyle = "rgba(255,255,255,.35)"; ctx.beginPath(); ctx.ellipse(-16, -26, 3, 9, 0.2, 0, 7); ctx.fill(); ctx.restore();
+    ctx.fillStyle = "#2a2440"; ctx.beginPath(); ctx.rect(-12, -56, 24, 10); ctx.fill(); ctx.stroke();
+    const open = 4 + wind * 8 + Math.max(0, Math.sin(t * 2)) * 2; ctx.fillStyle = "#3a0e1e"; ctx.beginPath(); ctx.ellipse(0, -58, 11, open, 0, 0, 7); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#f4efe2"; for (let i = -3; i <= 3; i++) { ctx.beginPath(); ctx.moveTo(i * 3 - 1.5, -58 - open + 1); ctx.lineTo(i * 3, -58 - open + 5); ctx.lineTo(i * 3 + 1.5, -58 - open + 1); ctx.fill(); }
+    ctx.fillStyle = `rgba(200,160,255,${0.7 + 0.3 * Math.sin(t * 5)})`; ctx.beginPath(); ctx.arc(-8 + fc * 2, -24, 3, 0, 7); ctx.arc(8 + fc * 2, -24, 3, 0, 7); ctx.fill();
+    for (let i = 0; i < 3; i++) { const dy = ((t * 30 + i * 13) % 30); ctx.fillStyle = `rgba(30,24,50,${1 - dy / 30})`; ctx.beginPath(); ctx.arc(-18 + i * 18, -4 + dy * 0.4, 2.5, 0, 7); ctx.fill(); }
+    return true;
+  }
+  if (art === "kingpatch") {
+    // the Eraser King, Remade: the old king rubbed back together, held with tape, staples and a pencil-grey patch
+    const step = f.state === "chase" ? Math.sin(t * 12) * 4 : 0, sq = wind;
+    ctx.lineWidth = 3; line(-8, -12, -8 + step, 0); line(8, -12, 8 - step, 0); line(-17, -36, -28, -24 - sq * 14); line(17, -36, 28, -24 - sq * 14);
+    ctx.fillStyle = "#d9d2c4"; for (const s of [-1, 1]) { ctx.beginPath(); ctx.rect(s * 22 - 4, -33 - sq * 7, 8, 5); ctx.fill(); }
+    ctx.save(); ctx.translate(0, -30); ctx.rotate(Math.sin(t * 3) * 0.06 + sq * 0.25 * fc); ctx.lineWidth = w;
+    ctx.fillStyle = "#f3c2cc"; ctx.beginPath(); ctx.moveTo(-18, -20); ctx.lineTo(2, -20); ctx.lineTo(-1, -6); ctx.lineTo(4, 14); ctx.lineTo(-18, 14); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#c7a3b2"; ctx.beginPath(); ctx.moveTo(4, -20); ctx.lineTo(18, -20); ctx.lineTo(18, 14); ctx.lineTo(6, 14); ctx.lineTo(1, -6); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#8c8a94"; ctx.beginPath(); ctx.rect(6, -18, 10, 12); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#3b6fb6"; ctx.fillRect(-18, 3, 36, 8); ctx.lineWidth = 1.5; ctx.strokeRect(-18, 3, 36, 8);
+    ctx.fillStyle = "rgba(235,222,190,.9)"; for (const [x, y, a] of [[-4, -12, 0.7], [-4, -12, -0.7], [10, 6, 0.4]]) { ctx.save(); ctx.translate(x, y); ctx.rotate(a); ctx.fillRect(-12, -2.5, 24, 5); ctx.restore(); }
+    ctx.strokeStyle = "#7a7a84"; ctx.lineWidth = 1.5; for (const y of [-2, 6]) { line(-2, y, 4, y); line(-2, y, -2, y + 2); line(4, y, 4, y + 2); } ctx.strokeStyle = ink;
+    ctx.fillStyle = INK; ctx.beginPath(); ctx.arc(-6 + fc * 2, -9, 2.6, 0, 7); ctx.fill(); ctx.fillStyle = `rgba(255,120,170,${0.7 + 0.3 * Math.sin(t * 6)})`; ctx.beginPath(); ctx.arc(8 + fc * 2, -9, 3.2, 0, 7); ctx.fill();
+    ctx.lineWidth = 2; line(-11, -16, -3, -12); line(13, -16, 5, -12);
+    ctx.fillStyle = "#a8871a"; ctx.beginPath(); ctx.moveTo(-10, -20); ctx.lineTo(-11, -32); ctx.lineTo(-4, -25); ctx.lineTo(1, -35); ctx.lineTo(4, -26); ctx.lineTo(11, -29); ctx.lineTo(9, -20); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "rgba(30,24,50,.85)"; ctx.beginPath(); ctx.arc(-2, -20 + ((t * 8) % 8), 1.4, 0, 7); ctx.fill();
+    ctx.restore();
+    for (let i = 0; i < 6; i++) { const a = t * 2 + i * 1.05, r = 30 + 4 * Math.sin(t * 3 + i); ctx.fillStyle = i % 2 ? "rgba(243,194,204,.8)" : "rgba(140,138,148,.7)"; ctx.beginPath(); ctx.ellipse(Math.cos(a) * r, -32 + Math.sin(a) * r * 0.35, 2.5, 1.2, a, 0, 7); ctx.fill(); }
+    return true;
+  }
+  return false;
+}
+{ const _dg = drawDgFoe; drawDgFoe = (f, art, ink, w, t, hover) => drawRaidBoss(f, art, ink, w, t, hover) || _dg(f, art, ink, w, t, hover); }
 // ---------- The King's Citadel: the level 50 raid. Three bosses, then the Eraser King, rubbed back together ----------
-mkFoe("cit_colossus", "The Leadstone Colossus", 51, "golem", { boss: true, scale: 3, fill: "#7a7680", speed: 80, r: 55, hpK: 5, atkK: 1.15, throws: BOSSTHROW("ink", 5, 320) });
-mkFoe("cit_rasp", "Madame Rasp", 51, "eraser", { boss: true, scale: 2.3, fill: "#c9a0e0", speed: 145, r: 40, hpK: 4.6, atkK: 1.1, charge: { cd: 2.8 } });
-mkFoe("cit_drinker", "The Ink-Drinker", 52, "shade", { boss: true, scale: 2.7, speed: 100, r: 48, hpK: 5, atkK: 1.15, throws: BOSSTHROW("ink", 7, 360), roots: true });
-mkFoe("kingremade", "The Eraser King, Remade", 53, "eraser", { boss: true, final: true, hpK: 6.5, atkK: 1.3, scale: 3.6, fill: "#ffd6e0", speed: 105, r: 62, tall: 70, wake: 700,
+mkFoe("cit_colossus", "The Leadstone Colossus", 51, "graphite", { boss: true, scale: 3, fill: "#7a7680", speed: 80, r: 55, hpK: 5, atkK: 1.15, throws: BOSSTHROW("ink", 5, 320) });
+mkFoe("cit_rasp", "Madame Rasp", 51, "rasp", { boss: true, scale: 2.3, fill: "#c9a0e0", speed: 145, r: 40, hpK: 4.6, atkK: 1.1, charge: { cd: 2.8 } });
+mkFoe("cit_drinker", "The Ink-Drinker", 52, "inkpot", { boss: true, scale: 2.7, speed: 100, r: 48, hpK: 5, atkK: 1.15, throws: BOSSTHROW("ink", 7, 360), roots: true });
+mkFoe("kingremade", "The Eraser King, Remade", 53, "kingpatch", { boss: true, final: true, hpK: 6.5, atkK: 1.3, scale: 3.6, fill: "#ffd6e0", speed: 105, r: 62, tall: 70, wake: 700,
   charge: { cd: 3 }, throws: BOSSTHROW("ink", 11, 400), roots: true, adds: "keep_guard", addsText: "rubs new guards into being" });
 Object.assign(P2, {
   cit_colossus: { say: "pounds the bridge!", moves: [["crack", { style: "rock" }], ["rally", { foe: "keep_guard", n: 2 }], ["burrow", { style: "rock" }]] },
