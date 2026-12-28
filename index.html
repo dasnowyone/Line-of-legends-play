@@ -2705,7 +2705,7 @@ function drawKeepGate(q) {
 // The Eraser King's first fall: the keep's own rewards (it has no relic)
 function keepFirstClear() {
   if (player.st.kingFell) return; player.st.kingFell = 1;
-  setTimeout(() => { player.gems += 100; banner("The Eraser King is erased!", "+100 gems. The world can grow again"); sfx("level"); save(); }, 4500);
+  save(); setTimeout(() => finale(), 3500); // v144: the finale, and the plot for what comes next
 }
 QUESTS.push({ id: "rq_keep", where: "Inkstone Keep, through the gate on its south wall", giver: "rhea", title: "The Eraser King", needs: ["reach_c"], req: keepOpen,
   text: "The Keep's gate has opened. He knows you're coming. Fight through his guard, past the Twins, and up to the Blank Throne. Erase the Eraser King, and the map is ours again.",
@@ -4176,7 +4176,7 @@ function stats() {
   return {
     atk: Math.round((6 + player.level + (it("weapon").atk || 0)) * (1 + 0.04 * tr("sharp")) * (buffOn("fang") ? 1.2 : 1) * (buffOn("might") || buffOn("spicy") ? 1.1 : 1) * (player.rallyT > 0 ? 1.2 : 1) * (player.edgeT > 0 ? 1 + (player.edgeAmt || 0) : 1) * (1 + ARMOR_SLOTS.reduce((a, k) => a + (it(k).pow || 0), 0) / 100)),
     def: Math.round((ARMOR_SLOTS.reduce((a, k) => a + (it(k).def || 0), 0) + 2 * tr("guard")) * (buffOn("ironskin") ? 1.15 : 1)),
-    maxHp: Math.round((60 + 6 * player.level + ARMOR_SLOTS.reduce((a, k) => a + (it(k).hp || 0), 0)) * (1 + 0.05 * tr("thick")) * (buffOn("hearty") ? 1.1 : 1) * ({ warrior: 1.2, hunter: 1, mage: 0.85 }[player.cls] || 1)),
+    maxHp: Math.round((60 + 6 * player.level + ARMOR_SLOTS.reduce((a, k) => a + (it(k).hp || 0), 0)) * (1 + 0.05 * tr("thick")) * (buffOn("hearty") ? 1.1 : 1) * ({ warrior: 1.2, hunter: 1 + 0.12 * Math.max(0, Math.min(1, (player.level - 30) / 20)), mage: 0.85 }[player.cls] || 1)),
     reach: 44 + (it("weapon").reach || 0), range: it("weapon").range || 0,
     spd: Math.max(-20, Math.min(40, ["weapon", ...ARMOR_SLOTS].reduce((a, k) => a + (it(k).spd || 0), 0) + 3 * tr("quick") + (buffOn("swift") ? 10 : 0))),
   };
@@ -4426,7 +4426,7 @@ function qxTick(dt) {
           if (D.waves > 3 && W.wave > 1) { W.hp = Math.min(W.max, W.hp + W.max * 0.2); floater(W.x, W.y - 210, "Patched up", "#3f8a3a", 18); }
           const s = { foe: D.foes[0], x: W.x, y: W.y, r: 0, n: 0, live: 0, respawn: 1e9, back: [] };
           for (let i = 0, n = D.waves > 3 ? (W.wave === D.waves ? 3 : 2 + Math.ceil(W.wave / 2)) : 3 + W.wave; i < n; i++) { const ang = Math.random() * 6.28, id = D.foes[i % D.foes.length], f = spawnAt(map, s, id, W.x + Math.cos(ang) * 520, W.y + Math.sin(ang) * 380); f.siege = W; f.state = "chase"; f.aggro = true; }
-          if (W.wave === D.waves && D.final) { const f = spawnAt(map, s, D.final, W.x + 560, W.y); f.siege = W; f.state = "chase"; f.aggro = true; } }
+          if (W.wave === D.waves && D.final) { const f = spawnAt(map, s, D.final, W.x + 560, W.y); if (D.finalK) f.hp = Math.round(f.hp * D.finalK); f.siege = W; f.state = "chase"; f.aggro = true; } }
       }
     }
   }
@@ -4705,7 +4705,7 @@ function foeUpdate(f, dt) {
     if (d.throws && dist > 140 && dist < d.throws.range && f.shotCd <= 0) { f.state = "aim"; f.timer = 0.5; f.wmax = 0.5; return; }
     const reach = d.r + 26;
     if (dist > reach) chase(f, px / dist * speed * dt, py / dist * speed * dt, d.r, dt);
-    else { f.state = "windup"; f.timer = d.boss ? (f.enraged ? 0.42 : 0.55) : 0.32; f.wmax = f.timer; }
+    else { f.state = "windup"; f.timer = d.boss ? (f.enraged ? 0.42 : 0.55) : 0.36; f.wmax = f.timer; }
   } else if (f.state === "aim") {
     f.timer -= dt;
     if (f.timer <= 0) {
@@ -5068,8 +5068,22 @@ function gainXp(n) {
 // ---------- sound (synthesized, no files) ----------
 let audio = null, soundOn = true;
 try { soundOn = localStorage.getItem("lol-sound") !== "off"; } catch {}
+// v144 (Lee: "better music and sounds"): everything now runs through a mixer with a soft compressor and a little room reverb,
+// so the code-made instruments sound like they're in the same space instead of beeping at you
+let mixSfx = null, mixMusic = null;
+function audioMix(a) {
+  const comp = a.createDynamicsCompressor(); comp.threshold.value = -16; comp.knee.value = 12; comp.ratio.value = 3; comp.attack.value = 0.005; comp.release.value = 0.2;
+  const master = a.createGain(); master.gain.value = 1.15; comp.connect(master).connect(a.destination);
+  // a short, warm room: decaying noise as the impulse
+  const len = Math.round(a.sampleRate * 2.2), ir = a.createBuffer(2, len, a.sampleRate);
+  for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.2); }
+  const verb = a.createConvolver(); verb.buffer = ir; const verbLP = a.createBiquadFilter(); verbLP.type = "lowpass"; verbLP.frequency.value = 4200; const wet = a.createGain(); wet.gain.value = 0.32;
+  verb.connect(verbLP).connect(wet).connect(comp);
+  mixSfx = a.createGain(); mixSfx.connect(comp); const sSend = a.createGain(); sSend.gain.value = 0.18; mixSfx.connect(sSend).connect(verb);
+  mixMusic = a.createGain(); mixMusic.gain.value = 0.9; mixMusic.connect(comp); const mSend = a.createGain(); mSend.gain.value = 0.55; mixMusic.connect(mSend).connect(verb);
+}
 function audioCtx() {
-  if (!audio) { try { audio = new (window.AudioContext || window.webkitAudioContext)(); } catch { return null; } }
+  if (!audio) { try { audio = new (window.AudioContext || window.webkitAudioContext)(); audioMix(audio); } catch { return null; } }
   if (audio.state === "suspended") audio.resume();
   return audio;
 }
@@ -5078,18 +5092,18 @@ function tone(freq, dur, type, vol, slide, delay, out) {
   const t = a.currentTime + (delay || 0), o = a.createOscillator(), g = a.createGain();
   o.type = type || "triangle"; o.frequency.setValueAtTime(freq, t); if (slide) o.frequency.exponentialRampToValueAtTime(slide, t + dur);
   g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol || 0.15, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  o.connect(g).connect(out || a.destination); o.start(t); o.stop(t + dur + 0.05);
+  o.connect(g).connect(out || mixSfx || a.destination); o.start(t); o.stop(t + dur + 0.05);
 }
 // Filtered noise for whooshes, crackles and booms
 let noiseBuf = null;
-function noise(dur, vol, f0, f1, type, delay, q) {
+function noise(dur, vol, f0, f1, type, delay, q, out) {
   const a = audio; if (!a || !soundOn || a.state !== "running") return;
   if (!noiseBuf) { noiseBuf = a.createBuffer(1, a.sampleRate, a.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
   const t = a.currentTime + (delay || 0), src = a.createBufferSource(), fl = a.createBiquadFilter(), g = a.createGain();
   src.buffer = noiseBuf; src.loop = true; fl.type = type || "bandpass"; fl.Q.value = q || 1.2;
   fl.frequency.setValueAtTime(f0, t); fl.frequency.exponentialRampToValueAtTime(f1 || f0, t + dur);
   g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + Math.min(0.03, dur / 4)); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  src.connect(fl).connect(g).connect(a.destination); src.start(t); src.stop(t + dur + 0.05);
+  src.connect(fl).connect(g).connect(out || mixSfx || a.destination); src.start(t); src.stop(t + dur + 0.05);
 }
 // Each weapon, ability and item has its own sound (Lee)
 let lastHitSfx = 0;
@@ -5109,22 +5123,22 @@ function sfx(k) {
   else if (k === "dash") { noise(0.16, 0.09, 3200, 700); tone(1700, 0.12, "triangle", 0.02, 2600, 0.04); }
   else if (k === "shield") { [523, 784, 1047, 1568].forEach((f, i) => tone(f, 0.5, "sine", 0.05, f * 1.01, i * 0.05)); noise(0.5, 0.02, 5000, 8000, "highpass"); }
   else if (k === "bomb") { tone(1300, 0.45, "sine", 0.03, 380); }
-  else if (k === "boom") { noise(0.7, 0.22, 900, 80, "lowpass"); tone(70, 0.6, "sine", 0.14, 30); }
+  else if (k === "boom") { noise(0.8, 0.24, 900, 60, "lowpass"); tone(70, 0.7, "sine", 0.16, 28); noise(0.25, 0.08, 3000, 800, "bandpass", 0.02); }
   else if (k === "rally") [196, 262, 330, 392].forEach((f, i) => tone(f, i === 3 ? 0.5 : 0.16, "sawtooth", 0.035, 0, i * 0.12));
   else if (k === "storm") { for (let i = 0; i < 4; i++) noise(0.08, 0.1, 4000, 2500, "highpass", i * 0.06); tone(1800, 0.25, "square", 0.025, 160); tone(60, 0.5, "sine", 0.1, 35, 0.05); }
   else if (k === "gulp") [280, 300, 320].forEach((f, i) => tone(f, 0.09, "sine", 0.09, f * 2, i * 0.13));
   else if (k === "gulp2") { [320, 360, 400].forEach((f, i) => tone(f, 0.09, "sine", 0.09, f * 2.2, i * 0.12)); [1175, 1568].forEach((f, i) => tone(f, 0.3, "sine", 0.04, 0, 0.4 + i * 0.08)); }
   else if (k === "stew") { [220, 240].forEach((f, i) => tone(f, 0.1, "sine", 0.08, f * 1.6, i * 0.16)); tone(660, 0.18, "triangle", 0.03, 0, 0.36); }
-  else if (k === "relic") { [440, 554, 659, 880, 1109].forEach((f, i) => tone(f, 0.4, "triangle", 0.05, 0, i * 0.07)); noise(0.6, 0.02, 6000, 9000, "highpass"); }
+  else if (k === "relic") { [440, 554, 659, 880, 1109].forEach((f, i) => tone(f, 0.4, "triangle", 0.05, 0, i * 0.07)); if (mixSfx) { inst("pad", [440, 554, 659], 1.4, 0.04, mixSfx, 0.2); [1760, 2217].forEach((f, i) => inst("bell", f, 1.1, 0.04, mixSfx, 0.35 + i * 0.1)); } noise(0.6, 0.02, 6000, 9000, "highpass"); }
   else if (k === "shing") { tone(1900, 0.25, "triangle", 0.04, 2500); noise(0.12, 0.04, 6000, 4000, "highpass"); }
   else if (k === "clank") { tone(220, 0.07, "square", 0.04); tone(330, 0.1, "square", 0.03, 0, 0.06); noise(0.1, 0.05, 1500, 900, "bandpass", 0, 3); }
-  else if (k === "hit") tone(180, 0.08, "square", 0.07, 90);
-  else if (k === "hurt") tone(140, 0.18, "sawtooth", 0.09, 70);
-  else if (k === "coin") { tone(988, 0.08, "square", 0.05); tone(1319, 0.14, "square", 0.05, 0, 0.07); }
-  else if (k === "level") [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.22, "triangle", 0.12, 0, i * 0.11));
-  else if (k === "quest") [659, 784, 988].forEach((f, i) => tone(f, 0.18, "triangle", 0.1, 0, i * 0.09));
-  else if (k === "rare") [784, 988, 1175, 1568].forEach((f, i) => tone(f, 0.3, "sine", 0.12, 0, i * 0.08));
-  else if (k === "shoot") tone(700, 0.12, "sine", 0.03, 300);
+  else if (k === "hit") { tone(160, 0.08, "triangle", 0.08, 70); noise(0.07, 0.09, 1400, 500, "bandpass", 0, 1.4); }
+  else if (k === "hurt") { tone(120, 0.18, "triangle", 0.1, 60); noise(0.12, 0.1, 700, 200, "lowpass"); }
+  else if (k === "coin") { if (mixSfx) { inst("bell", 1319, 0.25, 0.05, mixSfx); inst("bell", 1760, 0.35, 0.04, mixSfx, 0.06); } else { tone(988, 0.08, "square", 0.05); tone(1319, 0.14, "square", 0.05, 0, 0.07); } }
+  else if (k === "level") { [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.26, "triangle", 0.11, 0, i * 0.1)); if (mixSfx) { inst("pad", [523, 659, 784], 1.6, 0.05, mixSfx, 0.4); [1568, 2093, 2637].forEach((f, i) => inst("bell", f, 1.2, 0.04, mixSfx, 0.45 + i * 0.09)); inst("kick", 0, 0, 0.2, mixSfx, 0.4); } }
+  else if (k === "quest") { [659, 784, 988].forEach((f, i) => tone(f, 0.2, "triangle", 0.09, 0, i * 0.09)); if (mixSfx) inst("bell", 1976, 0.9, 0.04, mixSfx, 0.3); }
+  else if (k === "rare") { if (mixSfx) [784, 988, 1175, 1568, 1976].forEach((f, i) => inst("bell", f, 1, 0.06, mixSfx, i * 0.07)); else [784, 988, 1175, 1568].forEach((f, i) => tone(f, 0.3, "sine", 0.12, 0, i * 0.08)); noise(0.9, 0.02, 7000, 10000, "highpass"); }
+  else if (k === "shoot") { tone(700, 0.12, "sine", 0.03, 300); noise(0.08, 0.04, 2500, 5000, "bandpass", 0, 2); }
   else if (k === "rumble") { tone(55, 1.1, "sawtooth", 0.07, 38); tone(82, 0.9, "triangle", 0.06, 50, 0.1); }
   else if (k === "slap") { tone(120, 0.2, "square", 0.1, 45); tone(900, 0.12, "sawtooth", 0.03, 200); }
   else if (k === "splash") tone(420, 0.25, "sine", 0.05, 120);
@@ -5180,22 +5194,50 @@ function pickTrack() {
 let players = [];
 function startTune(id, fade) {
   const bus = audio.createGain(), t = audio.currentTime;
-  bus.gain.setValueAtTime(0, t); bus.gain.linearRampToValueAtTime(1, t + fade); bus.connect(audio.destination);
+  bus.gain.setValueAtTime(0, t); bus.gain.linearRampToValueAtTime(1, t + fade); bus.connect(mixMusic || audio.destination);
   for (const o of players) if (!o.fading) { o.fading = true; o.bus.gain.cancelScheduledValues(t); o.bus.gain.setValueAtTime(o.bus.gain.value, t); o.bus.gain.linearRampToValueAtTime(0, t + fade); o.end = t + fade + 0.3; }
   players.push({ id, bus, t: 0, step: 0 });
   curTrack = id;
 }
+// the instruments: plucked strings, soft flutes, warm brass, bells, string pads, bass and a real drum kit
+function inst(kind, f, dur, vol, out, delay = 0) {
+  const a = audio; if (!a || !soundOn || a.state !== "running") return;
+  const t = a.currentTime + delay, env = (g, att, peak, dec) => { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + att); g.gain.exponentialRampToValueAtTime(0.0001, t + att + dec); };
+  const osc = (type, fr, det = 0) => { const o = a.createOscillator(); o.type = type; o.frequency.setValueAtTime(fr, t); o.detune.value = det; return o; };
+  const g = a.createGain(); g.connect(out);
+  if (kind === "pluck") { const lp = a.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.setValueAtTime(3400, t); lp.frequency.exponentialRampToValueAtTime(500, t + dur); lp.connect(g);
+    const o1 = osc("triangle", f), o2 = osc("sine", f * 2); const g2 = a.createGain(); g2.gain.value = 0.35; o1.connect(lp); o2.connect(g2).connect(lp); env(g, 0.006, vol, dur); [o1, o2].forEach(o => { o.start(t); o.stop(t + dur + 0.1); }); }
+  else if (kind === "soft") { const o = osc("sine", f), lfo = osc("sine", 5.2), lg = a.createGain(); lg.gain.value = f * 0.006; lfo.connect(lg).connect(o.frequency); const o2 = osc("triangle", f, 4), g2 = a.createGain(); g2.gain.value = 0.3;
+    o.connect(g); o2.connect(g2).connect(g); env(g, 0.04, vol, dur); [o, lfo, o2].forEach(x => { x.start(t); x.stop(t + dur + 0.1); }); }
+  else if (kind === "brass") { const lp = a.createBiquadFilter(); lp.type = "lowpass"; lp.Q.value = 2; lp.frequency.setValueAtTime(500, t); lp.frequency.linearRampToValueAtTime(1700, t + 0.06); lp.frequency.exponentialRampToValueAtTime(900, t + dur); lp.connect(g);
+    const o1 = osc("sawtooth", f, -6), o2 = osc("sawtooth", f, 6); o1.connect(lp); o2.connect(lp); env(g, 0.03, vol * 0.7, dur); [o1, o2].forEach(o => { o.start(t); o.stop(t + dur + 0.1); }); }
+  else if (kind === "bell") { const c = osc("sine", f), m = osc("sine", f * 3.5), mg = a.createGain(); mg.gain.setValueAtTime(f * 2.2, t); mg.gain.exponentialRampToValueAtTime(f * 0.05, t + dur); m.connect(mg).connect(c.frequency);
+    c.connect(g); env(g, 0.004, vol, dur); [c, m].forEach(o => { o.start(t); o.stop(t + dur + 0.1); }); }
+  else if (kind === "pad") { const lp = a.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 950; lp.connect(g); const os = [];
+    for (const fr of f) for (const d of [-9, 9]) { const o = osc("sawtooth", fr, d); o.connect(lp); os.push(o); }
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + Math.min(0.7, dur * 0.3)); g.gain.setValueAtTime(vol, t + dur * 0.7); g.gain.linearRampToValueAtTime(0.0001, t + dur); os.forEach(o => { o.start(t); o.stop(t + dur + 0.1); }); }
+  else if (kind === "bass") { const o = osc("sine", f), o2 = osc("triangle", f), g2 = a.createGain(); g2.gain.value = 0.5; o.connect(g); o2.connect(g2).connect(g); env(g, 0.015, vol, dur); [o, o2].forEach(x => { x.start(t); x.stop(t + dur + 0.1); }); }
+  else if (kind === "kick") { const o = osc("sine", 150); o.frequency.exponentialRampToValueAtTime(42, t + 0.16); o.connect(g); env(g, 0.003, vol, 0.22); o.start(t); o.stop(t + 0.3); noise(0.02, vol * 0.3, 2500, 1500, "bandpass", delay, 1, out); }
+  else if (kind === "snare") { noise(0.16, vol, 1900, 1200, "bandpass", delay, 0.9, out); const o = osc("triangle", 190); o.frequency.exponentialRampToValueAtTime(140, t + 0.08); o.connect(g); env(g, 0.002, vol * 0.6, 0.09); o.start(t); o.stop(t + 0.15); }
+  else if (kind === "hat") { noise(0.045, vol, 8000, 7000, "highpass", delay, 0.7, out); }
+}
 function playStep(P) {
-  const T = TRACKS[P.id] || TRACKS.village, out = P.bus, s = P.step;
+  const T = TRACKS[P.id] || TRACKS.village, out = P.bus, s = P.step, L = T.scale.length;
   P.t = T.step;
-  const f = x => T.root * Math.pow(2, T.scale[Math.min(x, T.scale.length - 1)] / 12);
+  const f = x => T.root * Math.pow(2, T.scale[Math.min(x, L - 1)] / 12);
+  const fd = x => T.root * Math.pow(2, (T.scale[((x % L) + L) % L] + 12 * Math.floor(x / L)) / 12); // chord tones wrap up an octave
+  const leadK = { sine: "soft", triangle: "pluck", square: "brass", sawtooth: "brass" }[T.lead] || "pluck";
   const pat = s % 32 >= 16 ? T.patB : T.pat, n = pat[s % 16];
-  if (n >= 0) tone(f(n), T.step * 1.5, T.lead, T.vol, 0, 0, out);
-  if (s % 8 === 0) tone(f(T.bass[(s / 8) % T.bass.length | 0]) / 2, T.step * 7, T.bassWave, T.bassWave === "sine" ? 0.05 : 0.03, 0, 0, out);
+  if (n >= 0) inst(leadK, f(n), T.step * 1.7, T.vol * (leadK === "brass" ? 1.9 : leadK === "soft" ? 1.3 : 1.5), out);
+  const b = T.bass[(s / 8 | 0) % T.bass.length];
+  if (s % 8 === 0) { inst("bass", fd(b) / 2, T.step * 7, 0.075, out); inst("pad", [fd(b), fd(b + 2), fd(b + 4)], T.step * 8, 0.016, out); }
+  else if (T.perc && s % 4 === 2) inst("bass", fd(b) / 2, T.step * 1.6, 0.05, out);
+  // a soft arpeggio walks the chord, so every tune keeps moving
+  if (s % 2 === 1) inst(T.sparkle ? "bell" : "pluck", fd([b, b + 2, b + 4, b + 7][(s >> 1) % 4]), T.step * 1.3, T.sparkle ? 0.01 : 0.013, out);
   const pc = T.perc && T.perc[s % 8];
-  if (pc === 1) tone(70, 0.14, "sine", 0.07, 40, 0, out);
-  else if (pc === 2) tone(3200, 0.025, "square", 0.006, 0, 0, out);
-  if (T.sparkle && s % 16 === 6) tone(f(T.scale.length - 1) * 2, 0.6, "sine", 0.012, 0, 0, out);
+  if (pc === 1) inst("kick", 0, 0, 0.17, out); else if (pc === 2) inst("hat", 0, 0, 0.025, out);
+  if (T.perc && (s % 16 === 4 || s % 16 === 12)) inst("snare", 0, 0, 0.05, out);
+  if (T.sparkle && s % 16 === 6) inst("bell", f(L - 1) * 2, 1.4, 0.016, out);
   P.step++;
 }
 function musicTick(dt) {
@@ -5808,7 +5850,7 @@ function showStore() {
 const SHOP_TABS = [["mount", "Steeds"], ["coat", "Coats"], ["weapon", "Weapons"], ["head", "Head"], ["body", "Body"], ["hands", "Hands"], ["feet", "Feet"], ["use", "Potions"], ["dye", "Dyes"], ["recipe", "Patterns"], ["sell", "Sell"], ["forge", "Forge"]];
 const shopCat = id => ITEMS[id].slot || (ITEMS[id].scroll ? "recipe" : ITEMS[id].dye ? "dye" : ITEMS[id].mount ? "mount" : ITEMS[id].coat ? "coat" : "use");
 let shopTab = {};
-const GAME_VER = 143; // shown in the Bag so Lee can tell which version the phone has
+const GAME_VER = 144; // shown in the Bag so Lee can tell which version the phone has
 // Sell all (Lee): every spare gear piece in the bag; never worn gear, quest items, materials or blueprints
 let sellAllAsk = false;
 const sellGear = () => Object.entries(player.bag).filter(([id, c]) => c > 0 && ITEMS[id].slot && !ITEMS[id].quest && !questKeeps(id));
@@ -6974,8 +7016,8 @@ addEventListener("pointerdown", ev => { if (skPick && !skillcol.contains(ev.targ
 function showMore() {
   const items = Object.keys(player.bag).filter(id => player.bag[id] > 0 && barItem(id));
   openPanel(`<h2>More</h2><div class="list">${items.map(id => `<div class="item"><div>${ITEMS[id].name}${player.bag[id] > 1 ? ` x${player.bag[id]}` : ""}<small>${descOf(id)}</small></div><button type="button" data-act="use" data-arg="${id}">${POTIONS.includes(id) ? "Drink" : "Use"}</button></div>`).join("") || '<p class="soft">No potions, stew or relics in your bag right now.</p>'}</div>
-    <div class="row">${bestSteed() ? `<button type="button" data-act="ride">${player.mounted ? "Walk" : "Ride"}</button>` : ""}<button type="button" data-act="map">Map</button><button type="button" data-act="pets">Pets</button><button type="button" data-act="sound">Sound ${soundOn ? "on" : "off"}</button><button data-act="close" type="button">Close</button></div>`,
-    { sound: () => { btnSound.click(); showMore(); }, use: id => { ITEMS[id].mana ? drinkMana(id) : POTIONS.includes(id) ? drinkPotion(id) : useRelic(id); closePanel(); }, ride: () => { closePanel(); btnRide.click(); }, map: () => { closePanel(); showMap(); }, pets: () => showPets() });
+    <div class="row">${bestSteed() ? `<button type="button" data-act="ride">${player.mounted ? "Walk" : "Ride"}</button>` : ""}<button type="button" data-act="map">Map</button><button type="button" data-act="pets">Pets</button><button type="button" data-act="journal">Journal</button><button type="button" data-act="sound">Sound ${soundOn ? "on" : "off"}</button><button data-act="close" type="button">Close</button></div>`,
+    { sound: () => { btnSound.click(); showMore(); }, use: id => { ITEMS[id].mana ? drinkMana(id) : POTIONS.includes(id) ? drinkPotion(id) : useRelic(id); closePanel(); }, ride: () => { closePanel(); btnRide.click(); }, map: () => { closePanel(); showMap(); }, pets: () => showPets(), journal: () => showJournal() });
 }
 const sideways = () => !desk && innerWidth > innerHeight && innerHeight <= 520;
 { const fit = () => document.body.style.setProperty("--padk", desk ? 1 : (sideways() ? Math.min(1, innerHeight / 440) : Math.max(0.78, Math.min(1, innerHeight / 820, innerWidth / 430))).toFixed(3)); fit(); addEventListener("resize", fit); }
@@ -7095,7 +7137,7 @@ const testTap = () => {
 // Also in the Bag: the version number is a Tester button in TestFlight and on the play site
 function openTester() {
   openPanel(`<h2>Tester tools</h2><p class="soft">For testing the game. This changes your hero.</p>
-    <div class="list"><div class="item"><div>New in version 142 and 143<small>Jumps to each new thing at its level, in the best shop gear, with its quest started</small></div><div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">${V2_JUMPS.map(([k, l]) => `<button type="button" data-act="v2" data-arg="${k}">${l}</button>`).join("")}</div></div>
+    <div class="list"><div class="item"><div>New in versions 142 to 144<small>Jumps to each new thing at its level, in the best shop gear, with its quest started</small></div><div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">${V2_JUMPS.map(([k, l]) => `<button type="button" data-act="v2" data-arg="${k}">${l}</button>`).join("")}</div></div>
       <div class="item"><div>Jump to level 7<small>One kill away from level 8, to see the Drowned Temple rise</small></div><button type="button" data-act="lv7">Go</button></div>
       <div class="item"><div>Watch a dungeon appear<small>Puts you one kill below its level, in the best gear for that level, next to where it appears</small></div><div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">${[["hollow", "Hollow 12"], ...DGL.map(g => [g.id, `${g.name.replace(/^The /, "").split(" ")[0]} ${g.lv}`])].map(([id, l]) => `<button type="button" data-act="pre" data-arg="${id}">${l}</button>`).join("")}</div></div>
       <div class="item"><div>Open the Inkstone Keep raid<small>Level 50, best gear, all seven stones, 10 greater potions, at the Keep's gate</small></div><button type="button" data-act="keep">Go</button></div>
@@ -7270,7 +7312,7 @@ function update(dt) {
     else if (p.dashT > 0) dashMove(p, dt);
     else if (p.dodgeT > 0) { p.dodgeT = Math.max(0, p.dodgeT - dt); move(p, p.dodgeDir[0] * 420 * dt, p.dodgeDir[1] * 420 * dt, 12); }
     else if (jx || jy) {
-      const sp = (p.attackT > 0 && cls() === "warrior" ? 130 : 250) * (riding() ? 1 + STEEDS[bestSteed()].spd / 100 : 1) * (buffOn("feather") ? 1.2 : 1) * (cls() === "hunter" ? 1.1 : 1) * (p.furyT > 0 && cls() === "hunter" && pk("haste") ? 1.25 : 1);
+      const sp = (p.attackT > 0 && cls() === "warrior" ? 130 : 250) * (riding() ? 1 + STEEDS[bestSteed()].spd / 100 : 1) * (buffOn("feather") ? 1.2 : 1) * (player.v4hasteT > clock ? 1.25 : 1) * (cls() === "hunter" ? 1.1 : 1) * (p.furyT > 0 && cls() === "hunter" && pk("haste") ? 1.25 : 1);
       move(p, jx * sp * dt, jy * sp * dt, 12);
       if (Math.abs(jx) > 0.15) p.facing = Math.sign(jx);
       p.walk += dt * 10 * Math.hypot(jx, jy); p.moving = true; p.lastDir = [jx, jy]; p.lastMoveT = clock;
@@ -10090,7 +10132,7 @@ function frame(now) {
   // The iPhone app doesn't always send a resize when the phone turns (Lee saw a stretched, zoomed picture): catch it here
   if (innerWidth !== cssW || innerHeight !== cssH) dispatchEvent(new Event("resize"));
   const dt = Math.max(0, Math.min((now - last) / 1000, 0.05)); last = now;
-  inkFrame(dt); update(ink.on ? dt * 0.3 : hitStop > 0 ? (hitStop -= dt, dt * 0.08) : dt); if (!paused && !cine) buffUpdate(dt); tutUpdate(); turnTick(); draw(); drawMini(); drawDial(); drawHud();
+  inkFrame(dt); update(ink.on ? dt * 0.3 : hitStop > 0 ? (hitStop -= dt, dt * 0.08) : dt); if (!paused && !cine) buffUpdate(dt); tutUpdate(); turnTick(); draw(); drawFinale(); drawMini(); drawDial(); drawHud();
   requestAnimationFrame(frame);
 }
 // =====================================================================
@@ -10256,7 +10298,7 @@ for (const Q of INKQ) {
   if (Q.id === "ink_ember") [[0.3, 0.5], [0.45, -0.5], [0.62, 0.3]].forEach(([k, s], i) => { const c = islandAt("ember", k, s, 120, 300, "lava", `forge${i}`); V3.forges.push({ id: `ink_ember_${i}`, x: c.x, y: c.y - 10, q: Q.id }); ids.push(c); });
   if (Q.id === "ink_shard") [[0.3, -0.45], [0.5, 0.5], [0.72, -0.35]].forEach(([k, s], i) => { const [x, y] = openSpot(zpt("shard", k, s), 200, 110); V3.nests.push({ id: `ink_shard_${i}`, x, y, foe: "crystal_spider", q: Q.id, spawnT: 1, kids: [] }); ids.push({ x, y }); });
   if (Q.id === "ink_blot") [[0.3, 0.45], [0.52, -0.45], [0.72, 0.4]].forEach(([k, s], i) => { const [x, y] = openSpot(zpt("blot", k, s), 420, 240); V3.posts.push({ id: `ink_blot_${i}`, x, y, q: Q.id, look: "lantern", waves: 3, herd0: 4, foe: "blot", state: "wait", hp: 4 }); ids.push({ x, y }); });
-  if (Q.id === "ink_reach") [[0.25, -0.75], [0.42, 0.75], [0.6, -0.7]].forEach(([k, s], i) => { const c = islandAt("reach", k, s, 150, 330, "void", `scout${i}`);
+  if (Q.id === "ink_reach") [[0.22, -0.85], [0.45, -0.88], [0.68, -0.85]].forEach(([k, s], i) => { const c = islandAt("reach", k, s, 150, 330, "void", `scout${i}`);
     const sc = { id: `ink_reach_${i}`, x: c.x, y: c.y, q: Q.id, t: 0, f: 1, look: { body: "#5a7a4a", hat: ["feather", "#c25a70"] }, name: ["Pip", "Wren", "Moss"][i] };
     V3.scouts.push(sc); if (i === 1) V3.nests.push({ id: `ink_reach_nest`, x: c.x + 70, y: c.y + 14, foe: "smudge", q: Q.id, scout: sc, spawnT: 2, kids: [] });
     if (i === 2) V3.posts.push({ id: `ink_reach_2p`, x: c.x, y: c.y, q: Q.id, look: "scout", scout: sc, waves: 2, herd0: 4, foe: "eraser", state: "wait", hp: 4, trigger: 120 });
@@ -10577,7 +10619,7 @@ function playScene(S, lines, choice, then) {
 function heraldLeave() { const o = V2.folk; if (!o) return; for (let i = 0; i < 3; i++) fx.push({ kind: "ring", x: o.x, y: o.y - 40, r: 60 + i * 40, life: 0.5 + i * 0.15, max: 0.5 + i * 0.15, color: "#f0b8c4" }); sfx("shing"); V2.folk = null; }
 function storyTick(dt) {
   if (map.id !== "world" || paused || cine || !panel.hidden || player.dead) return;
-  for (const id of ["st1", "st2"]) { const S = V2.story[id]; if (quests[id]?.state !== "active" || V2.scene) continue;
+  for (const id of ["sh1", "sh2", "sh3", "st1", "st2"]) { const S = V2.story[id]; if (!S) continue; if (quests[id]?.state !== "active" || V2.scene) continue;
     if (Math.hypot(player.x - S.spot[0], player.y - S.spot[1]) < 220) { V2.scene = id; V2.folk = { x: S.spot[0] + 120, y: S.spot[1] - 20, t: 0, f: -1, look: HERALD_LOOK, name: "Erasmus" };
       playScene(S, S.scene, S.choice, k => {
         const fin = () => { heraldLeave(); questEvent("collect", id); V2.scene = null; };
@@ -10704,13 +10746,14 @@ function drawEvents(items, inView) {
   if (R.state === "on" && R.ex != null) items.push([1e9, () => drawEdge(R)]);
   const hud = eventHud(); if (hud) items.push([player.y + 1, () => { ctx.font = `30px ${FONT}`; ctx.textAlign = "center"; ctx.lineWidth = 4; ctx.strokeStyle = PAPER; ctx.fillStyle = INK; ctx.strokeText(hud, player.x, player.y - 120); ctx.fillText(hud, player.x, player.y - 120); }]);
   if (V2.folk && inView(V2.folk.x, V2.folk.y, 80)) items.push([V2.folk.y, () => drawFolk(V2.folk)]);
-  v3Draw(items, inView);
+  v3Draw(items, inView); v4Draw(items, inView); drawPenMark(items, inView); drawWisps(items, inView); drawCues(items, inView);
 }
 // the race and the storm show their clocks on the banner line
 function eventHud() {
   const R = V2.ev.race, E = V2.ev.storm;
   if (R.state === "on") return `Rings ${R.next - 1} of ${R.pts.length - 1}${R.gap < 220 ? "   Run!" : ""}`;
   if (E.state === "on") return `Shards ${E.got} of ${E.need}   ${Math.ceil(E.t)}s`;
+  if (WISP.state === "on") return `Wisps ${WISP.got} of ${WISP.need}   ${Math.ceil(WISP.t)}s`;
   return "";
 }
 
@@ -10774,7 +10817,7 @@ function v2Kill(f) {
 }
 
 // ---------- every frame ----------
-function v2Tick(dt) { v3Tick(dt); storyTick(dt); stormTick(dt); raceTick(dt);
+function v2Tick(dt) { v3Tick(dt); v4Tick(dt); if (typeof WISP !== "undefined") wispTick(dt); storyTick(dt); stormTick(dt); raceTick(dt);
   // the Longest Night: night falls over the Blotlands while the lantern fight is on
   const W = wagon, D = W && QX.defend.find(d => d.q === W.q); if (D && D.night) { if (W.state === "fight") { if (nightForce !== true) { V2.nightWas = nightForce; nightForce = true; } } else if (V2.nightWas !== undefined) { nightForce = V2.nightWas; V2.nightWas = undefined; } }
   for (const f of map.foes) if (f.type === "eraserking" && f.aggro && !f.t0) f.t0 = clock;
@@ -10809,6 +10852,315 @@ function v2Jump(k) {
   at = qxClear(Math.round(at[0]), Math.round(at[1])); goTo("world", at[0], at[1], true); save(); renderTracker(); closePanel(); banner("Jumped", V2_JUMPS.find(j => j[0] === k)[1]);
   if (k === "pyrax") v2BossHere("pyrax"); if (k === "st5") v2BossHere("erasmus"); if (k === "deep") v2OpenRift();
 }
+// =====================================================================
+// v144 (Lee: grinding is the least fun part, "but that part of an rpg"): keep the grind, fill it with moments.
+// Champions with a twist, rare named drops with their own powers, hunting streaks, and a monster journal
+// =====================================================================
+const v4st = () => { const s = player.st; return s.v4 || (s.v4 = { k: {}, found: [], best: 0 }); };
+// ---------- Rare named drops: one weapon and one armor piece per class every few levels, each with its own power ----------
+const PROCS = {
+  echo: "15% chance for each hit to strike a second time", burst: "Critical hits burst and hurt enemies nearby for half the damage",
+  leech: "Heals you for 4% of the damage you deal", guard: "Every 12 seconds a shield soaks up to 15% of your health",
+  fortune: "Enemies you defeat drop 40% more coins", haste: "Each enemy you defeat makes you 25% faster for 3 seconds",
+};
+const RF_BANDS = [[8, "Brambleheart", "#5a8a3a"], [14, "Mossgrown", "#3f8a5a"], [20, "Tidecaller's", "#2a8aa8"], [26, "Duskforged", "#7a5ac8"],
+  [32, "Cinderborn", "#e0662a"], [38, "Prismatic", "#b9a2ff"], [44, "Blotwoven", "#4a4a6a"], [50, "Unwritten", "#c25a70"]];
+const RF_WEAPON = { warrior: [["Cleaver", "axe"], ["Greatblade", "blade"]], hunter: [["Recurve", "bow"], ["Longbow", "longbow"]], mage: [["Scepter", "wand"], ["Staff", "staff"]] };
+const RF_ARMOR = { warrior: { head: "Helm", body: "Plate", hands: "Gauntlets", feet: "Greaves" }, hunter: { head: "Hood", body: "Jerkin", hands: "Bracers", feet: "Boots" }, mage: { head: "Hat", body: "Robe", hands: "Wraps", feet: "Slippers" } };
+const RF_HAT = { warrior: "plume", hunter: "hood", mage: "cone" };
+const RF_ITEMS = { warrior: [], hunter: [], mage: [] };
+RF_BANDS.forEach(([L, adj, col], bi) => {
+  for (const c of ["warrior", "hunter", "mage"]) {
+    const pre = c === "warrior" ? "" : c[0] + "_", best = slot => Object.keys(ITEMS).filter(id => { const it = ITEMS[id]; return it.slot === slot && (it.cls || "warrior") === c && it.lvl <= L && !it.premium && !it.rare && !it.legend && !it.coat; }).sort((a, b) => gearScore(b) - gearScore(a))[0];
+    // the weapon
+    const wb = ITEMS[best("weapon")] || {}, [wn, wk] = RF_WEAPON[c][bi % 2], wid = `${pre}rf${L}_w`;
+    ITEMS[wid] = { name: `${adj} ${wn}`, slot: "weapon", cls: c, lvl: L, atk: Math.round((wb.atk || 10) * 1.12), rf: true, rare: true, proc: ["echo", "burst", "leech"][bi % 3], glow: col,
+      look: { kind: wk, color: "#1b1b20", glow: col, len: wk === "blade" ? 46 : undefined }, ...(c === "hunter" ? { range: (wb.range || 20) + 10 } : c === "mage" ? { mp: Math.round((wb.mp || 10) * 1.15) } : { reach: wb.reach || 0 }) };
+    if (c === "warrior") delete ITEMS[wid].cls; // warrior gear has no class tag in this game
+    // one armor piece, a different slot each band
+    const slot = ARMOR_SLOTS[bi % 4], ab = ITEMS[best(slot)] || {}, aid = `${pre}rf${L}_a`;
+    ITEMS[aid] = { name: `${adj} ${RF_ARMOR[c][slot]}`, slot, cls: c, lvl: L, def: Math.round((ab.def || 3) * 1.12), hp: Math.round((ab.hp || 8) * 1.12), rf: true, rare: true, proc: ["guard", "fortune", "haste"][bi % 3], glow: col,
+      look: slot === "head" ? { hat: RF_HAT[c], color: col, plume: "#1b1b20" } : { color: col } };
+    if (c === "warrior") delete ITEMS[aid].cls;
+    RF_ITEMS[c].push(wid, aid);
+  }
+});
+for (const c of ["warrior", "hunter", "mage"]) for (const id of RF_ITEMS[c]) { const it = ITEMS[id]; it.tier = Math.min(5, Math.floor(it.lvl / 10) + 1);
+  it.desc = [it.cls && `${it.cls[0].toUpperCase() + it.cls.slice(1)} only`, it.atk && `+${it.atk} attack`, it.def && `+${it.def} armor`, it.hp && `+${it.hp} health`, it.mp && `+${it.mp} mana`, it.range && "longer range"].filter(Boolean).join(", ") + `. <b>Rare find:</b> ${PROCS[it.proc]}`;
+  if (c !== "warrior") it.base = id.slice(2); }
+const myProcs = () => { const g = player.gear, out = {}; for (const s of ["weapon", ...ARMOR_SLOTS]) { const it = g[s] && ITEMS[g[s]]; if (it && it.proc) out[it.proc] = (out[it.proc] || 0) + 1; } return out; };
+function rfDrop(f) {
+  const d = f.d, lv = d.lv || player.level, c = cls(), chance = f.champ ? 0.3 : d.boss ? 0.35 : d.elite ? 0.12 : 0.003;
+  if (Math.random() >= chance) return;
+  const band = RF_BANDS.map(b => b[0]).filter(L => L <= lv + 3 && L >= lv - 8).sort((a, b) => Math.abs(a - lv) - Math.abs(b - lv))[0]; if (!band) return;
+  const pre = c === "warrior" ? "" : c[0] + "_", id = `${pre}rf${band}_${Math.random() < 0.5 ? "w" : "a"}`;
+  const V = v4st(), first = !V.found.includes(id); if (first) V.found.push(id);
+  fx.push({ kind: "ring", x: f.x, y: f.y, r: 110, life: 1.2, max: 1.2, color: ITEMS[id].glow }, { kind: "ring", x: f.x, y: f.y, r: 60, life: 0.8, max: 0.8, color: GOLD });
+  V.beam = { x: f.x, y: f.y, t: 2.2, col: ITEMS[id].glow };
+  sfx("relic"); banner(first ? "Rare find!" : "Rare find again", `${ITEMS[id].name}: ${PROCS[ITEMS[id].proc]}`); addItem(id, 1, true); save();
+}
+// ---------- Champions: now and then a regular monster comes back glowing, with a twist, and better loot ----------
+const CHAMP = {
+  swift: ["Swift", "#2a9a9a", "Moves and attacks fast"], stone: ["Stoneskin", "#8d939c", "Takes half damage until its shell cracks"],
+  split: ["Splitting", "#6aa84f", "Splits in two when it falls"], frenzy: ["Frenzied", "#c0392b", "Goes wild when hurt"],
+};
+function makeChamp(m, f, s) {
+  const d = f.d; if (m.id !== "world" || d.boss || d.elite || d.target || s.quest || s.questOnly || s.boss || s.elite || s.respawn === 1e9 || f.inkSite || f.v3nest || f.copy) return;
+  if (player.level < 6 || Math.random() >= 0.04) return;
+  if ((wagon && wagon.state === "fight") || WISP.state === "on" || V2.ev.storm.state === "on" || V2.ev.race.state !== "wait") return; // no champions in the middle of a set piece
+  const keys = Object.keys(CHAMP), a = keys[Math.floor(Math.random() * keys.length)];
+  f.d = { ...d, base: d.base || f.type, name: `${CHAMP[a][0]} ${d.name}`, hp: Math.round(d.hp * 3), atk: d.atk * 1.3, xp: d.xp * 4, coins: [d.coins[0] * 4, d.coins[1] * 4], scale: (d.scale || 1) * 1.25, speed: d.speed * (a === "swift" ? 1.6 : 1), drops: d.drops || [] };
+  f.hp = f.d.hp; f.champ = a;
+}
+// ---------- Hunting streaks and the monster journal ----------
+const STREAK_GAP = 8;
+const JOURNAL_HP = () => { const n = Object.values(v4st().k).filter(v => v >= 50).length; return Math.min(0.1, Math.floor(n / 5) * 0.01); };
+let v4hp = 0, v4guardT = 12;
+{ // wrap the game's own functions, so every kill, hit and stat goes through the new bits
+  const _spawnAt = spawnAt; spawnAt = (m, s, id, x, y, ok) => { const f = _spawnAt(m, s, id, x, y, ok); if (window.__started) makeChamp(m, f, s); return f; };
+  const _stats = stats; stats = () => { const s = _stats(); if (v4hp) s.maxHp = Math.round(s.maxHp * (1 + v4hp)); return s; };
+  let inProc = false;
+  const _hitFoe = hitFoe; hitFoe = (f, dmg, crit, kind) => {
+    if (f.d.target || inProc) return _hitFoe(f, dmg, crit, kind);
+    const k = v4st().k[f.type] || 0; if (k >= 100) dmg = Math.round(dmg * 1.05);
+    if (f.champ === "stone" && !f.cracked) { if (f.hp - dmg * 0.5 <= f.d.hp * 0.5) { f.cracked = true; floater(f.x, f.y - 70, "Shell cracked!", GOLD, 20); sfx("clank"); } else dmg = Math.max(1, Math.round(dmg * 0.5)); }
+    const before = f.hp, r = _hitFoe(f, dmg, crit, kind), dealt = Math.max(0, before - Math.max(0, f.hp));
+    if (f.champ === "frenzy" && !f.enraged && f.hp > 0 && f.hp < f.d.hp * 0.5) { f.enraged = true; f.d.atk *= 1.3; floater(f.x, f.y - 70, "Frenzy!", BLOOD, 20); }
+    const P = myProcs();
+    if (P.leech && dealt) { const mh = stats().maxHp; player.hp = Math.min(mh, player.hp + dealt * 0.04 * P.leech); }
+    inProc = true;
+    try {
+      if (P.echo && Math.random() < 0.15 * P.echo && f.hp > 0 && map.foes.includes(f)) _hitFoe(f, Math.max(1, Math.round(dmg * 0.6)), false, kind);
+      if (P.burst && crit) { fx.push({ kind: "ring", x: f.x, y: f.y, r: 120, life: 0.35, max: 0.35, color: "#e0662a" }); for (const o of map.foes.slice()) if (o !== f && !o.d.target && Math.hypot(o.x - f.x, o.y - f.y) < 130) _hitFoe(o, Math.max(1, Math.round(dmg * 0.5)), false, kind); }
+    } finally { inProc = false; }
+    return r;
+  };
+  const _killFoe = killFoe; killFoe = f => {
+    const d = f.d, V = v4st(), was = map.foes.includes(f); _killFoe(f); if (!was || d.target) return;
+    // journal
+    const k = (V.k[f.type] = (V.k[f.type] || 0) + 1);
+    if (k === 25 || k === 50 || k === 100) { floater(player.x, player.y - 130, k === 100 ? `${d.name.replace(/^(Swift|Stoneskin|Splitting|Frenzied) /, "")}: weak spot learned` : `Journal: ${k} ${plural(FOES[f.type]?.name || d.name)}`, GOLD, 20); if (k === 50) v4hp = JOURNAL_HP(); if (k === 100) sfx("level"); }
+    // streak: keep killing with no long break for bonus XP, and a cache every 25
+    const S = V.streak || (V.streak = { n: 0, at: -99 }); S.n = clock - S.at <= STREAK_GAP ? S.n + 1 : 1; S.at = clock; V.best = Math.max(V.best || 0, S.n);
+    const gap = player.level - d.lv, base = Math.max(1, Math.round(d.xp * (gap >= 4 ? 0.1 : gap >= 3 ? 0.4 : 1))), bonus = Math.round(base * Math.min(0.4, 0.02 * (S.n - 1)));
+    if (bonus > 0) gainXp(bonus);
+    if (S.n % 25 === 0) { const c = Math.round(foeCoin(Math.max(1, d.lv || player.level)) * 10); player.coins += c; addItem(player.level >= 20 ? "greater_potion" : "potion", 1, true); addGems(1, `Hunting streak ${S.n}`); banner(`Hunting streak ${S.n}!`, `+${c} coins and a potion`); sfx("level"); fx.push({ kind: "ring", x: player.x, y: player.y, r: 140, life: 0.7, max: 0.7, color: GOLD }); }
+    // gear powers that care about kills
+    const P = myProcs();
+    if (P.fortune) { const c = Math.round((d.coins[0] + d.coins[1]) / 2 * 0.4 * P.fortune); if (c) player.coins += c; }
+    if (P.haste) player.v4hasteT = clock + 3;
+    // champions: better loot, and splitters split
+    if (f.champ) { matDrop(f); if (f.champ === "split") { const sp = { foe: f.type, x: f.x, y: f.y, r: 0, n: 0, live: 0, respawn: 1e9, back: [] };
+        for (const o of [-1, 1]) { const c = spawnAt(map, sp, f.type, f.x + o * 40, f.y); c.copy = true; c.d = { ...FOES[f.type], hp: Math.round((FOES[f.type].hp) * 0.4), scale: (FOES[f.type].scale || 1) * 0.8, name: `Little ${FOES[f.type].name}`, xp: Math.round(FOES[f.type].xp * 0.5) }; c.hp = c.d.hp; aggro(c); }
+        floater(f.x, f.y - 60, "It splits!", "#6aa84f", 20); } }
+    if (map.id === "world" || map.dungeon) rfDrop(f);
+  };
+}
+function v4Tick(dt) {
+  if (!window.__started || !player.cls) return;
+  const V = v4st();
+  if (!V.hpInit) { V.hpInit = 1; } v4hp = JOURNAL_HP();
+  // the guard power refreshes a shield every 12 seconds
+  const P = myProcs(); if (P.guard && (v4guardT -= dt) <= 0) { v4guardT = 12; const amt = Math.round(stats().maxHp * 0.15 * P.guard); if ((player.barrier || 0) < amt) { player.barrier = amt; floater(player.x, player.y - 100, "Guarded", "#7a5aa6", 16); } }
+  if (V.beam && (V.beam.t -= dt) <= 0) V.beam = null;
+  const S = V.streak; if (S && S.n && clock - S.at > STREAK_GAP) { if (S.n >= 10) floater(player.x, player.y - 120, `Streak ended at ${S.n}`, SOFT, 18); S.n = 0; }
+}
+function v4Draw(items, inView) {
+  const V = v4st(), S = V.streak;
+  // the streak counter rides above your head, with a ring that drains until the streak runs out
+  if (S && S.n >= 5) items.push([player.y + 2, () => { const left = Math.max(0, 1 - (clock - S.at) / STREAK_GAP), x = player.x + 46, y = player.y - 96;
+    ctx.save(); ctx.lineWidth = 4; ctx.strokeStyle = "rgba(27,27,32,.18)"; ctx.beginPath(); ctx.arc(x, y, 16, 0, 7); ctx.stroke();
+    ctx.strokeStyle = S.n >= 20 ? GOLD : "#c0392b"; ctx.beginPath(); ctx.arc(x, y, 16, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * left); ctx.stroke();
+    ctx.font = `bold 15px ${FONT}`; ctx.textAlign = "center"; ctx.fillStyle = INK; ctx.fillText(String(S.n), x, y + 5);
+    ctx.font = `12px ${FONT}`; ctx.fillStyle = "#c0392b"; ctx.fillText(`+${Math.round(Math.min(0.4, 0.02 * (S.n - 1)) * 100)}% XP`, x, y + 30); ctx.restore(); }]);
+  // a beam of light where a rare thing dropped
+  if (V.beam && inView(V.beam.x, V.beam.y, 200)) items.push([V.beam.y + 1, () => { const b = V.beam, a = Math.min(1, b.t); ctx.save(); ctx.globalAlpha = 0.45 * a; const g = ctx.createLinearGradient(0, b.y - 420, 0, b.y);
+    g.addColorStop(0, "rgba(255,255,255,0)"); g.addColorStop(1, b.col); ctx.fillStyle = g; ctx.fillRect(b.x - 18, b.y - 420, 36, 420); ctx.restore(); }]);
+  // champions glow, and wear their twist in their name
+  for (const f of map.foes) if (f.champ && inView(f.x, f.y, 120)) items.push([f.y - 0.5, () => { const [, col] = CHAMP[f.champ], r = f.d.r * (f.d.scale || 1); ctx.save();
+    ctx.strokeStyle = col; ctx.globalAlpha = 0.55 + 0.3 * Math.sin(clock * 5 + f.x); ctx.lineWidth = 5; ctx.beginPath(); ctx.ellipse(f.x, f.y, r * 1.5, r * 0.6, 0, 0, 7); ctx.stroke();
+    ctx.globalAlpha = 1; ctx.font = `bold 14px ${FONT}`; ctx.textAlign = "center"; ctx.lineWidth = 3; ctx.strokeStyle = PAPER; ctx.fillStyle = col; const ty = f.y - r * 2.6 - 34;
+    ctx.strokeText(`★ ${f.d.name}`, f.x, ty); ctx.fillText(`★ ${f.d.name}`, f.x, ty); ctx.restore(); }]);
+}
+// ---------- The journal: every monster you've met, and every rare find for your class ----------
+function showJournal(tab = "monsters") {
+  const V = v4st(), c = cls();
+  const mon = Object.entries(V.k).filter(([id]) => FOES[id]).sort((a, b) => (FOES[a[0]].lv || 0) - (FOES[b[0]].lv || 0));
+  const star = n => n >= 100 ? "★★★" : n >= 50 ? "★★☆" : n >= 25 ? "★☆☆" : "☆☆☆";
+  const body = tab === "monsters"
+    ? `<p class="soft">25 of a kind earns a star. Every 5 kinds at 50 adds 1% health (up to 10%, now ${Math.round(JOURNAL_HP() * 100)}%). At 100 you learn a kind's weak spot: 5% more damage to it. Best hunting streak: ${V.best || 0}.</p>
+       <div class="list">${mon.length ? mon.map(([id, n]) => `<div class="item"><div>${esc(FOES[id].name)} <span class="coins">${star(n)}</span><small>Level ${FOES[id].lv || "?"} &middot; ${n} defeated${n >= 100 ? " &middot; weak spot known" : ""}</small></div></div>`).join("") : `<div class="item"><div>Nothing yet<small>Every enemy you defeat is written down here</small></div></div>`}</div>`
+    : `<p class="soft">Rare finds drop from champions, elites and bosses, and once in a long while from anything. ${RF_ITEMS[c].filter(id => V.found.includes(id)).length} of ${RF_ITEMS[c].length} found.</p>
+       <div class="list">${RF_ITEMS[c].map(id => { const it = ITEMS[id], got = V.found.includes(id); return `<div class="item"><div>${got ? `<span class="rare">${esc(it.name)}</span>` : "???"}<small>${got ? `Level ${it.lvl} ${it.slot} &middot; ${PROCS[it.proc]}` : `Drops around level ${it.lvl}`}</small></div></div>`; }).join("")}</div>`;
+  openPanel(`<h2>Journal</h2><div class="row"><button type="button" data-act="mon" ${tab === "monsters" ? "disabled" : ""}>Monsters</button><button type="button" data-act="rf" ${tab === "rf" ? "disabled" : ""}>Rare finds</button></div>${body}
+    <div class="row"><button data-act="close" type="button">Close</button></div>`, { mon: () => showJournal("monsters"), rf: () => showJournal("rf") });
+}
+// ---------- The finale (Lee: "an epic ending that leaves a plot for the expansion" ... "everything gets erased and then redrawn in pen") ----------
+const END = { stage: null, t0: 0 };
+const endNow = () => performance.now() / 1000;
+function finale() {
+  const back = v2st().story4 === "back", N = null;
+  const steps = [
+    [N, ["The Eraser King", "Erased... by a doodle with a quill."]],
+    [N, ["The Eraser King", "You think I held the eraser? I was only the crumbs it left behind."]],
+    ["crack", ["", "The Blank Throne cracks down the middle. Far above the page, something enormous turns to look."]],
+    back ? ["crack", ["Erasmus", "Hero, listen to me. The King served the Editor. And the Editor doesn't fix mistakes. It starts over."]] : ["crack", ["", "A whisper runs through the Keep: the Editor doesn't fix mistakes. It starts over."]],
+    ["erase", ["", "A shadow falls across the whole map. Then, slowly, it begins to rub everything out."]],
+    ["erase", ["", "The village. The woods. The Keep. Line by line, until only you are left on the white."]],
+    ["white", ["", "Silence. Then a new sound: the scratch of a pen. Not pencil. Ink. Permanent."]],
+    ["pen", ["A voice from above the page", "Let's try this again. In pen, this time. No erasing."]],
+    ["pen", ["", "A world begins to appear in dark, wet ink: bolder, bigger and stranger than the one you knew."]],
+    ["back", ["", "You blink, and the pencil map is back around you, as if nothing happened. For now."]],
+    ["back", [back ? "Erasmus" : "Ranger Rhea", "At the Final Margin, the first line of ink has already dried. Whatever comes next will be drawn to last."]],
+  ];
+  let i = 0;
+  const next = () => {
+    if (i >= steps.length) { END.stage = "card"; END.t0 = endNow(); paused = true; sceneOpen = true;
+      openPanel(`<h2>Line of Legends</h2><p style="font-size:18px">Chapter one, the Pencil Kingdom, is complete.</p><p class="soft">The story continues in pen. Until then, the Legend's Board, the weekly challenges and the Deep Rifts are waiting, and so is the wet ink at the Final Margin.</p><div class="row"><button type="button" data-act="next">Continue</button></div>`,
+        { next: () => { sceneOpen = false; END.stage = null; closePanel(); paused = false; player.gems += 100; banner("You are the Unerased", "+100 gems and a new title"); sfx("level"); save(); } });
+      return; }
+    const [stage, line] = steps[i++]; if (stage) { if (stage !== END.stage) END.t0 = endNow(); END.stage = stage; if (stage === "erase" && i === 5) sfx("rumble"); if (stage === "pen" && i === 8) sfx("shing"); }
+    playScene({}, [line], null, next);
+  };
+  V2.folk = back ? { x: player.x + 150, y: player.y - 30, t: 0, f: -1, look: HERALD_LOOK, name: "Erasmus" } : { x: -9999, y: -9999, t: 0, f: -1, look: HERALD_LOOK, name: "" };
+  next();
+}
+ACH.push({ id: "unerased", name: "The Unerased", desc: "Defeat the Eraser King and see what comes after", gems: 0, title: "the Unerased", ok: () => !!player.st.kingFell });
+function drawFinale() {
+  if (!END.stage) return; const t = endNow() - END.t0, W = cssW, H = cssH; ctx.save(); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  if (END.stage === "crack") { ctx.strokeStyle = "rgba(27,27,32,.75)"; ctx.lineWidth = 3; ctx.beginPath(); let x = W / 2, y = 0; ctx.moveTo(x, y); const k = Math.min(1, t / 1.2); while (y < H * k) { x += (Math.sin(y * 0.07) + Math.sin(y * 0.031)) * 14; y += 18; ctx.lineTo(x, y); } ctx.stroke(); }
+  if (END.stage === "erase") { const r = Math.hypot(W, H) * Math.min(1, t / 3.2); ctx.fillStyle = "rgba(255,255,255,.97)"; ctx.beginPath(); ctx.arc(W / 2, H / 2, r, 0, 7); ctx.fill();
+    ctx.strokeStyle = "rgba(194,90,112,.9)"; ctx.lineWidth = 6; ctx.stroke(); ctx.fillStyle = "rgba(240,184,196,.9)"; for (let j = 0; j < 30; j++) { const a = j * 0.7 + t * 2, rr = r + 10 + (j % 5) * 6; ctx.beginPath(); ctx.arc(W / 2 + Math.cos(a) * rr, H / 2 + Math.sin(a) * rr, 4, 0, 7); ctx.fill(); }
+    if (r < Math.hypot(W, H) * 0.95) { ctx.fillStyle = INK; ctx.beginPath(); ctx.arc(W / 2, H / 2 - 20, 6, 0, 7); ctx.fill(); } }
+  if (END.stage === "white" || END.stage === "pen") { ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, W, H); ctx.fillStyle = INK; ctx.beginPath(); ctx.arc(W / 2, H / 2 + 40, 5, 0, 7); ctx.fill(); }
+  if (END.stage === "pen") { // a castle on a hill and a long road, drawn by an invisible pen
+    const P = [[0.05, 0.78], [0.25, 0.7], [0.38, 0.72], [0.45, 0.6], [0.45, 0.42], [0.49, 0.42], [0.49, 0.36], [0.53, 0.36], [0.53, 0.42], [0.57, 0.42], [0.57, 0.3], [0.6, 0.24], [0.63, 0.3], [0.63, 0.42], [0.67, 0.42], [0.67, 0.6], [0.75, 0.72], [0.95, 0.76]];
+    const L = P.length - 1, k = Math.min(1, t / 4) * L; ctx.strokeStyle = "#0b0b14"; ctx.lineWidth = 5; ctx.lineCap = ctx.lineJoin = "round"; ctx.beginPath(); ctx.moveTo(P[0][0] * W, P[0][1] * H);
+    for (let j = 1; j <= Math.floor(k); j++) ctx.lineTo(P[j][0] * W, P[j][1] * H); const f = k - Math.floor(k), a = P[Math.floor(k)], b = P[Math.min(L, Math.floor(k) + 1)]; const px = (a[0] + (b[0] - a[0]) * f) * W, py = (a[1] + (b[1] - a[1]) * f) * H; ctx.lineTo(px, py); ctx.stroke();
+    ctx.fillStyle = "#0b0b14"; ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + 10, py - 34); ctx.lineTo(px + 20, py - 30); ctx.closePath(); ctx.fill(); }
+  if (END.stage === "card") { ctx.fillStyle = "rgba(255,255,255,.6)"; ctx.fillRect(0, 0, W, H); }
+  ctx.restore();
+}
+// the first line of wet ink at the Final Margin: a hook for what comes next, not a sign
+function penMark() { const b = MAPS.world.objs.find(o => o.legend); return b ? [b.x + 420, b.y + 40] : null; }
+function drawPenMark(items, inView) {
+  if (!player.st.kingFell || map.id !== "world") return; const P = penMark(); if (!P || !inView(P[0], P[1], 200)) return;
+  items.push([P[1] - 1, () => { const [x, y] = P, w = 0.5 + 0.5 * Math.sin(clock * 2); ctx.save(); ctx.lineCap = "round";
+    ctx.fillStyle = `rgba(11,11,20,${0.85})`; ctx.beginPath(); ctx.ellipse(x, y, 90, 26, 0, 0, 7); ctx.fill();
+    ctx.strokeStyle = `rgba(80,80,140,${0.3 + 0.3 * w})`; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(x, y, 100 + 6 * w, 30 + 2 * w, 0, 0, 7); ctx.stroke();
+    ctx.strokeStyle = "#0b0b14"; ctx.lineWidth = 7; ctx.beginPath(); ctx.moveTo(x - 140, y + 10); ctx.quadraticCurveTo(x - 40, y - 30, x, y); ctx.quadraticCurveTo(x + 60, y + 30, x + 150, y - 6); ctx.stroke();
+    for (let j = 0; j < 3; j++) { ctx.fillStyle = "rgba(11,11,20,.8)"; ctx.beginPath(); ctx.arc(x - 60 + j * 55, y + 18 + ((clock * 30 + j * 20) % 40), 4, 0, 7); ctx.fill(); }
+    ctx.restore(); }]);
+  if (Math.hypot(player.x - P[0], player.y - P[1]) < 110 && clock - (END.said || -9) > 5) { END.said = clock; floater(P[0], P[1] - 70, "The ink here is still wet. Not yet.", INK, 20); }
+}
+
+// ---------- v144: a big event in the earlier lands too, and the Herald turns up long before the wastes ----------
+QX.defend.push({ at: openSpot(zpt("thorn", 0.32, 0.3), 320, 200), q: "ev_thorn", foes: ["thorn_wolf", "briar_spider", "poacher"], waves: 4, final: "elite_treant", finalK: 0.7, thing: "ev_rootwake", what: "banner", art: "banner", hpK: 1.8,
+  won: ["The watch still stands!", "Warden Sorrel will want to hear about it"], lost: "The wardens will raise it again. Walk back to try again" });
+QX.defend.push({ at: openSpot(zpt("peaks", 0.35, -0.3), 320, 200), q: "ev_peaks", foes: ["frost_wolf", "yeti", "frost_wraith"], waves: 5, final: "elite_frostwolf", thing: "ev_yeti", what: "lodge fire", art: "lantern", hpK: 1.9,
+  won: ["The lodge fire still burns!", "Mountaineer Brenna will want to hear about it"], lost: "Brenna will light it again. Walk back to try again" });
+for (const [id, z, giver, lv, title, text, done, label, xpFoe] of [
+  ["ev_thorn", "thorn", "sorrel", 13, "The Rootwake", "Thornwood is waking up angry. Wolves first, then the spiders, and something old and huge is pulling its roots out of the ground behind them. Hold our watch-banner. Four waves.", "Four waves and Old Rootfather himself, and the banner never fell. The wood will remember you.", "Banner defended", "thorn_wolf"],
+  ["ev_peaks", "peaks", "brenna", 27, "The Yeti Siege", "A blizzard's coming, and the yetis use the snow for cover. If the lodge fire goes out, we freeze. Keep it burning through five waves.", "Five waves, a blizzard and Whitefang, and the fire's still going. Come in and thaw out, hero.", "Lodge fire kept burning", "yeti"]]) {
+  const D = QX.defend.find(d => d.q === id);
+  QUESTS.push({ id, giver, title, where: zWhere(z, D.at), needs: [], req: () => player.level >= lv, mark: D.at, text, done,
+    goal: { type: "collect", thing: D.thing, n: 1, label }, reward: { xp: FOES[xpFoe].xp * 30, coins: Math.round(foeCoin(lv) * 30), gems: 5 } });
+}
+// Wisp Night (Saltmire Fens): catch the wisps before they fade, while the bog bubbles up under you
+const WISP = { at: openSpot(zpt("fens", 0.5, 0.3), 380, 220), q: "ev_fens", need: 10, time: 55, state: "wait" };
+QUESTS.push({ id: "ev_fens", giver: "ilsa", title: "Wisp Night", where: zWhere("fens", WISP.at), needs: [], req: () => player.level >= 17, mark: WISP.at,
+  text: "Tonight the wisps come up out of the fen. Catch ten before they fade and I can brew enough light to last the winter. They drift away from you, and the bog bubbles where they've been. Mind your feet.",
+  goal: { type: "collect", thing: "ev_wisp", n: 1, label: "Wisps caught" }, reward: { xp: FOES.bog_slime.xp * 30, coins: Math.round(foeCoin(17) * 30), gems: 5 },
+  done: "Ten wisps! Look at them glow. The whole camp will have light till spring." });
+function wispTick(dt) {
+  const E = WISP, on = quests[E.q]?.state === "active"; if (!on || map.id !== "world") { if (E.state === "on") E.state = "wait"; return; }
+  const d = Math.hypot(player.x - E.at[0], player.y - E.at[1]);
+  if (E.state === "wait") { if (d < 300 && !player.dead && panel.hidden) { E.state = "on"; E.t = E.time; E.got = 0; E.rain = 1.5; E.drops = []; banner("Wisp Night!", `Catch ${E.need} wisps before they fade`); sfx("shing"); } return; }
+  if (E.state !== "on") return; E.t -= dt;
+  for (const f of map.foes) if (!f.d.boss && Math.abs(f.x - player.x) < 900 && Math.abs(f.y - player.y) < 900 && (f.aggro || f.state === "chase")) { f.aggro = false; f.state = "idle"; }
+  if (player.dead || d > 1300 || E.t <= 0) { E.state = "wait"; E.drops = []; banner("The wisps faded", "Walk back to the middle of the fen to try again"); return; }
+  if ((E.rain -= dt) <= 0) { E.rain = 1.1; const atk = foeAtk(Math.max(17, player.level)) * 0.5; for (let i = 0; i < 2; i++) { const a = Math.random() * 6.28, r = i ? 80 + Math.random() * 180 : 0; map.marks.push({ x: player.x + Math.cos(a) * r, y: player.y + Math.sin(a) * r * 0.7, r: 54, t: 0, wind: 1.1 + Math.random() * 0.4, atk, lv: player.level }); } }
+  if (E.drops.length < 3 && Math.random() < dt * 1.2) { const a = Math.random() * 6.28, r = 200 + Math.random() * 260, x = Math.round(player.x + Math.cos(a) * r), y = Math.round(player.y + Math.sin(a) * r * 0.7);
+    let ok = Math.hypot(x - E.at[0], y - E.at[1]) < 900; for (let t = 0; ok && t <= 16; t++) if (blocked(map, player.x + (x - player.x) * t / 16, player.y + (y - player.y) * t / 16, 22)) ok = false;
+    if (ok) E.drops.push({ x, y, t: 5.5 }); }
+  for (const s of E.drops) { s.t -= dt; const dx = s.x - player.x, dy = s.y - player.y, dd = Math.hypot(dx, dy) || 1;
+    // wisps drift away when you come close, and slow down as they fade
+    if (dd < 260) { const k = 70 * dt * Math.min(1, s.t / 2); const nx = s.x + dx / dd * k, ny = s.y + dy / dd * k; if (!blocked(map, nx, ny, 20)) { s.x = nx; s.y = ny; } }
+    if (dd < 48) { s.t = -1; E.got++; sfx("coin"); floater(s.x, s.y - 40, `${E.got} of ${E.need}`, "#2a9a9a", 22); } }
+  E.drops = E.drops.filter(s => s.t > 0);
+  if (E.got >= E.need) { E.state = "wait"; banner("The fen is full of light!", "Marsh-Mother Ilsa is waiting"); questEvent("collect", "ev_wisp"); sfx("quest"); }
+}
+function drawWisps(items, inView) {
+  const E = WISP; if (E.state !== "on") return;
+  for (const s of E.drops) if (inView(s.x, s.y, 40)) items.push([s.y, () => { const b = Math.sin(clock * 5 + s.x) * 5, a = Math.min(1, s.t / 1.5) * (0.75 + 0.25 * Math.sin(clock * 13 + s.y)); ctx.save(); ctx.globalAlpha = a;
+    ctx.fillStyle = "rgba(150,240,220,.35)"; ctx.beginPath(); ctx.arc(s.x, s.y - 30 + b, 22, 0, 7); ctx.fill(); ctx.fillStyle = "#e8fff8"; ctx.beginPath(); ctx.arc(s.x, s.y - 30 + b, 8, 0, 7); ctx.fill(); ctx.restore(); }]);
+}
+// The Herald, early: three short sightings on the way to the wastes, so the story starts long before level 30
+const PRELUDE = [
+  { id: "sh1", zone: "thorn", giver: "sorrel", lv: 12, at: [0.5, -0.35], title: "Rubbed Out",
+    text: "Part of the wood is gone. Not burned, not cut. Gone, white as a page. Go and look at the clearing, and tell me what did it.",
+    done: "A man in pink who wipes away trees? I don't like that at all. Keep your quill close.",
+    scene: [["", "In the middle of the clearing stands a tall figure in pink, brushing at a tree. It fades where his hand passes."], ["The figure", "Hm. A fresh line. How untidy."], ["", "He looks at you, and then he simply isn't there any more."]] },
+  { id: "sh2", zone: "fens", giver: "ilsa", lv: 18, at: [0.6, -0.3], title: "Pink Footprints",
+    text: "A fisher's hut vanished off the water last night, nets and all. There are pink footprints on the jetty. Follow them.",
+    done: "The Herald of the Eraser King. So he has a name. Names can be fought.",
+    scene: [["The figure", "You again. You draw, and I tidy. We are going to be very busy, you and I."], ["The figure", "I am the Herald. The King asked me to clean up the edges of his map first."], ["Herald", "You're an edge, little artist."]] },
+  { id: "sh3", zone: "peaks", giver: "brenna", lv: 26, at: [0.55, 0.3], title: "A Message in the Snow",
+    text: "Someone wrote in the snow on the high ridge, in letters taller than a house. Climb up and read it before the wind takes it.",
+    done: "\"See you in the wastes\"? Then the Ember Wastes is where this gets serious. Warden Cinder will need you.",
+    scene: [["", "Huge letters in the snow, already being smoothed away by an invisible hand: SEE YOU IN THE WASTES."], ["Herald", "I left the end of the message out. I'll tell you in person."]] },
+];
+for (const S of PRELUDE) {
+  S.spot = openSpot(zpt(S.zone, ...S.at), 200, 100); V2.story[S.id] = S;
+  QUESTS.push({ id: S.id, giver: S.giver, title: S.title, needs: S.id === "sh1" ? [] : [PRELUDE[PRELUDE.indexOf(S) - 1].id], req: () => player.level >= S.lv, story: true, text: S.text, done: S.done,
+    goal: { type: "collect", thing: S.id, n: 1, label: "Found out" }, mark: S.spot, where: zWhere(S.zone, S.spot), reward: { xp: Math.round(xpToNext(S.lv) * 0.25), coins: Math.round(foeCoin(S.lv) * 25), gems: 3 } });
+}
+// the wastes scene remembers if you've already met him
+{ const S1 = STORY.find(S => S.id === "st1"), base = S1.scene; Object.defineProperty(S1, "scene", { get: () => quests.sh3?.state === "done" ? [["Erasmus", "There you are. I promised to finish my message in person."], ...base.slice(1)] : base }); }
+
+// tester jumps for the v144 things
+V2_JUMPS.push(["ev_thorn", "The Rootwake (13)"], ["sh1", "Herald sighting 1 (12)"], ["ev_fens", "Wisp Night (17)"], ["sh2", "Herald sighting 2 (18)"], ["sh3", "Herald sighting 3 (26)"], ["ev_peaks", "Yeti Siege (27)"], ["finale", "The ending (50)"]);
+{ const _jump = v2Jump; v2Jump = k => {
+  const lv = { ev_thorn: 13, sh1: 12, ev_fens: 17, sh2: 18, sh3: 26, ev_peaks: 27, finale: 50 }[k]; if (!lv) return _jump(k);
+  player.level = lv; player.xp = 0;
+  for (const slot of ["weapon", ...ARMOR_SLOTS]) { const best = Object.keys(ITEMS).filter(id => ITEMS[id].slot === slot && !ITEMS[id].premium && !ITEMS[id].rare && !ITEMS[id].crafted && canWear(id) && ITEMS[id].lvl <= player.level).sort((a, b) => gearScore(b) - gearScore(a))[0]; if (best) player.gear[slot] = best; }
+  player.bag.greater_potion = Math.max(player.bag.greater_potion || 0, 10); player.hp = stats().maxHp;
+  const act = id => { quests[id] = { state: "active", n: 0, at: Date.now() }; }, done = id => { quests[id] = { state: "done", n: 0, at: Date.now() }; };
+  let at;
+  if (k === "finale") { const z = MAINLAND.find(m => m.id === "reach"); at = [z.camp[0], z.camp[1] + 200]; }
+  else if (k.startsWith("sh")) { const n = +k.slice(2); for (let i = 1; i < n; i++) done("sh" + i); act(k); at = [V2.story[k].spot[0], V2.story[k].spot[1] + 300]; }
+  else if (k === "ev_fens") { act(k); WISP.state = "wait"; at = [WISP.at[0], WISP.at[1] + 420]; }
+  else { act(k); if (wagon) wagon = null; const a = QX.defend.find(d => d.q === k).at; at = [a[0], a[1] + 520]; }
+  at = qxClear(Math.round(at[0]), Math.round(at[1])); goTo("world", at[0], at[1], true); save(); renderTracker(); closePanel(); banner("Jumped", V2_JUMPS.find(j => j[0] === k)[1]);
+  if (k === "finale") finale();
+}; }
+
+// ---------- v144: a bigger level-up moment, and clearer enemy wind-ups ----------
+let V4L = null;
+{ const _gx = gainXp; gainXp = n => { const L0 = player.level, s0 = stats(); _gx(n); if (player.level > L0 && window.__started) lvBurst(s0); }; }
+function lvBurst(s0) {
+  const s1 = stats(); V4L = { t: clock, x: player.x, y: player.y };
+  // the new power knocks back whatever was crowding you and stuns it for a moment
+  for (const f of map.foes) if (!f.d.boss && f.hp > 0 && Math.hypot(f.x - player.x, f.y - player.y) < 280) { const a = Math.atan2(f.y - player.y, f.x - player.x); f.kx = Math.cos(a) * 60; f.ky = Math.sin(a) * 60; f.stunT = Math.max(f.stunT || 0, 1); if (f.state === "windup" || f.state === "aim") { f.state = "recover"; f.timer = 0.4; } }
+  for (let i = 0; i < 3; i++) fx.push({ kind: "ring", x: player.x, y: player.y, r: 90 + i * 70, life: 0.5 + i * 0.25, max: 0.5 + i * 0.25, color: GOLD });
+  const bits = [`+${s1.maxHp - s0.maxHp} health`, `+${s1.atk - s0.atk} attack`].filter(b => !/^\+0 /.test(b)).join("   ");
+  if (bits) floater(player.x, player.y - 170, bits, "#b8860b", 20);
+}
+function drawCues(items, inView) {
+  if (V4L && clock - V4L.t < 1.4) { const k = (clock - V4L.t) / 1.4, x = player.x, y = player.y;
+    items.push([y + 2, () => { ctx.save(); ctx.globalAlpha = 0.55 * (1 - k);
+      const g = ctx.createLinearGradient(x, y - 520, x, y); g.addColorStop(0, "rgba(255,225,120,0)"); g.addColorStop(1, "rgba(255,215,90,1)");
+      ctx.fillStyle = g; const w = 46 + 40 * Math.sin(k * 3.14); ctx.fillRect(x - w / 2, y - 520, w, 520);
+      ctx.globalAlpha = 1 - k; ctx.fillStyle = GOLD; for (let i = 0; i < 14; i++) { const a = i * 0.45 + V4L.t, r = 30 + k * 160, h = k * 260 * (0.5 + (i % 3) * 0.25); ctx.beginPath(); ctx.arc(x + Math.cos(a) * r, y - h + Math.sin(a) * r * 0.3, 4 * (1 - k) + 1.5, 0, 7); ctx.fill(); }
+      ctx.restore(); }]); }
+  // a red "!" over any foe about to strike, filling up as the blow comes
+  for (const f of map.foes) { if (f.hp <= 0 || !(f.state === "windup" || f.state === "aim" || f.state === "cwind") || !inView(f.x, f.y, 120)) continue;
+    const k = Math.max(0, Math.min(1, 1 - f.timer / (f.wmax || 0.5))), top = ((f.d.tall || 70 + f.d.r * 1.6) * (f.d.scale || 1)) + 26, s = 0.8 + 0.5 * k;
+    items.push([f.y + 1, () => { ctx.save(); ctx.translate(f.x, f.y - top); ctx.scale(s, s);
+      ctx.fillStyle = `rgba(214,48,40,${0.55 + 0.45 * k})`; ctx.strokeStyle = "#fff"; ctx.lineWidth = 3; ctx.font = "bold 34px sans-serif"; ctx.textAlign = "center"; ctx.strokeText("!", 0, 0); ctx.fillText("!", 0, 0); ctx.restore();
+      ctx.save(); ctx.strokeStyle = `rgba(214,48,40,${0.25 + 0.5 * k})`; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(f.x, f.y, f.d.r * (f.d.scale || 1) + 10 + 8 * k, (f.d.r * (f.d.scale || 1) + 10 + 8 * k) * 0.5, 0, 0, 7); ctx.stroke(); ctx.restore(); }]); }
+}
+
 window.__started = true;
 if (!player.cls) setTimeout(showClassPick, 400);
 requestAnimationFrame(frame);
