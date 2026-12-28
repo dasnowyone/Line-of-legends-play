@@ -5853,7 +5853,7 @@ function showStore() {
 const SHOP_TABS = [["mount", "Steeds"], ["coat", "Coats"], ["weapon", "Weapons"], ["head", "Head"], ["body", "Body"], ["hands", "Hands"], ["feet", "Feet"], ["use", "Potions"], ["dye", "Dyes"], ["recipe", "Patterns"], ["sell", "Sell"], ["forge", "Forge"]];
 const shopCat = id => ITEMS[id].slot || (ITEMS[id].scroll ? "recipe" : ITEMS[id].dye ? "dye" : ITEMS[id].mount ? "mount" : ITEMS[id].coat ? "coat" : "use");
 let shopTab = {};
-const GAME_VER = 145; // shown in the Bag so Lee can tell which version the phone has
+const GAME_VER = 146; // shown in the Bag so Lee can tell which version the phone has
 // Sell all (Lee): every spare gear piece in the bag; never worn gear, quest items, materials or blueprints
 let sellAllAsk = false;
 const sellGear = () => Object.entries(player.bag).filter(([id, c]) => c > 0 && ITEMS[id].slot && !ITEMS[id].quest && !questKeeps(id));
@@ -11171,7 +11171,7 @@ function drawCues(items, inView) {
 const SPECS = {
   warrior: [{ id: "guardian", name: "Guardian", line: "The wall. Take 20% less damage and have 15% more health" },
     { id: "berserker", name: "Berserker", line: "The storm. Hit 25% harder, heal 3% of the damage you deal, and hit harder still below half health" }],
-  hunter: [{ id: "beast", name: "Beastmaster", line: "The pack. Your wolf hits 80% harder and pins a foe every 3 seconds, and each bite heals you a little" },
+  hunter: [{ id: "beast", name: "Beastmaster", line: "The pack. Your wolf hits 80% harder and pins a foe every 3 seconds, each bite heals you, and you take less damage with it near" },
     { id: "marks", name: "Marksman", line: "The eye. Arrows hit 20% harder and fly farther, and 1 in 5 goes on to hit again" }],
   mage: [{ id: "pyro", name: "Pyromancer", line: "The flame. Spells hit 20% harder and set foes burning" },
     { id: "frost", name: "Frostweaver", line: "The ice. Spells chill foes, 1 in 8 freezes them solid, and you take 15% less damage" }],
@@ -11180,7 +11180,7 @@ const SPECS = {
 const SPEC_INFO = {
   guardian: { role: "Tank", does: ["Take 20% less damage from everything", "15% more health"], best: "Bosses, the raid, and playing it safe", gives: "No extra damage, so fights take longer" },
   berserker: { role: "Damage", does: ["Hit 25% harder", "Heal 3% of all the damage you deal", "Below half health, hit 15% harder still"], best: "Fast questing and grinding", gives: "No damage cut, so you stay alive by hitting" },
-  beast: { role: "Pet", does: ["Your wolf hits 80% harder", "Your wolf pins a foe off you every 3 seconds, not 5", "Each wolf bite heals you 1% of your health"], best: "Staying safe while enemies close in", gives: "Your own arrows get nothing extra, and it needs Kestrel's wolf" },
+  beast: { role: "Pet", does: ["Your wolf hits 80% harder", "Your wolf pins a foe off you every 3 seconds, not 5", "Each wolf bite heals you 2% of your health", "Take 12% less damage while your wolf is with you"], best: "Staying safe while enemies close in", gives: "Your own arrows get nothing extra, and it needs Kestrel's wolf" },
   marks: { role: "Ranged damage", does: ["Arrows hit 20% harder", "You shoot a little farther", "1 in 5 arrows hits a second time for 60%"], best: "Bosses, and picking enemies off from far away", gives: "No healing, and your wolf gets nothing extra" },
   pyro: { role: "Damage", does: ["Spells hit 20% harder", "Spells set foes burning for 3 seconds of extra damage"], best: "Killing things fast", gives: "No protection, so you stay as fragile as ever" },
   frost: { role: "Control", does: ["Spells slow foes for 1.5 seconds", "1 in 8 spells freezes a foe solid for a moment (bosses only slow)", "Take 15% less damage"], best: "Crowds, and staying alive", gives: "No extra damage, so kills take longer" },
@@ -11204,13 +11204,13 @@ function showSpecPick() {
 let specAsked = false;
 setInterval(() => { if (window.__started && player.cls && player.level >= SPEC_LV && !player.st.spec && !specAsked && panel.hidden && !cine && !classPicking && !player.dead && map.id === "world") { specAsked = true; showSpecPick(); } }, 2500);
 { const _st = stats; stats = () => { const s = _st(), sp = spec(); if (sp === "guardian") s.maxHp = Math.round(s.maxHp * 1.15); if (sp === "marks") s.range = (s.range || 0) + 50; return s; }; }
-{ const _hp = hurtPlayer; hurtPlayer = (raw, lv) => { const sp = spec(); return _hp(raw * (sp === "guardian" ? 0.8 : sp === "frost" ? 0.85 : 1), lv); }; }
+{ const _hp = hurtPlayer; hurtPlayer = (raw, lv) => { const sp = spec(); return _hp(raw * (sp === "guardian" ? 0.8 : sp === "frost" ? 0.85 : sp === "beast" && hasWolf() ? 0.88 : 1), lv); }; }
 let inWolf = false, inSpecEcho = false;
 { const _wu = wolfUpdate; wolfUpdate = dt => { inWolf = true; try { _wu(dt); } finally { inWolf = false; } if (spec() === "beast" && wolf.pinCd > 3) wolf.pinCd = 3; }; }
 { const _hit = hitFoe; hitFoe = (f, dmg, crit, kind) => {
   const sp = spec(); if (!sp || f.d.target && !sp) return _hit(f, dmg, crit, kind);
   const k = kind || (cls() === "warrior" ? "melee" : cls() === "hunter" ? "arrow" : "spell");
-  if (inWolf) { if (sp === "beast") { dmg = Math.round(dmg * 1.8); player.hp = Math.min(stats().maxHp, player.hp + stats().maxHp * 0.01); } return _hit(f, dmg, crit, kind); }
+  if (inWolf) { if (sp === "beast") { dmg = Math.round(dmg * 1.8); player.hp = Math.min(stats().maxHp, player.hp + stats().maxHp * 0.02); } return _hit(f, dmg, crit, kind); }
   if (sp === "berserker") { dmg = Math.round(dmg * 1.25 * (player.hp < stats().maxHp * 0.5 ? 1.15 : 1)); player.hp = Math.min(stats().maxHp, player.hp + dmg * 0.03); }
   if (sp === "marks" && k === "arrow") dmg = Math.round(dmg * 1.2);
   if (sp === "pyro" && k === "spell") { dmg = Math.round(dmg * 1.2); if (!f.d.target) { f.burnT = 3; f.burnDmg = Math.max(1, Math.round(dmg * 0.08)); } }
@@ -11222,6 +11222,9 @@ function v5Tick(dt) {
   for (const f of [...map.foes]) if (f.burnT > 0) { f.burnT -= dt; f.burnTick = (f.burnTick || 0) - dt;
     if (f.burnTick <= 0) { f.burnTick = 0.5; f.hp -= f.burnDmg; floater(f.x + (Math.random() - 0.5) * 30, f.y - 70, String(f.burnDmg), "#d0542a", 16); if (f.hp <= 0 && map.foes.includes(f)) killFoe(f); } }
   citTick(dt);
+  // a siege wave can't stall: an attacker that wandered off or got stuck is pulled back to the fight after 40 seconds
+  const W = wagon; if (W && W.state === "fight" && map.id === "world" && W.waveAt != null && clock - W.waveAt > 40) for (const f of map.foes) if (f.siege === W && Math.hypot(f.x - W.x, f.y - W.y) > 650) {
+    const a = Math.random() * 6.28, nx = W.x + Math.cos(a) * 380, ny = W.y + Math.sin(a) * 260; if (!blocked(map, nx, ny, f.d.r)) { f.x = nx; f.y = ny; f.state = "chase"; f.aggro = true; } }
 }
 // ---------- Rare mounts: bosses, elites and champions can drop one ----------
 const RARE_STEEDS = {
