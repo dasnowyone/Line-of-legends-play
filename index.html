@@ -1131,8 +1131,10 @@ function near(m, x0, y0, x1, y1, grid) {
     for (let cy = Math.floor(y0 / CELL) - 1; cy <= Math.floor(y1 / CELL) + 1; cy++) { const a = (grid || m.grid).get(cx + "," + cy); if (a) for (const o of a) out.add(o); }
   return out;
 }
+var V3B = null, V3E = null; // v143: chasms and ink walls (set up with the ink powers further down)
 function blocked(m, x, y, r, shot) {
   if (x < r || y < r || x > m.w - r || y > m.h - r) return true;
+  if (V3B && m.id === "world" && V3B(x, y, r, shot)) return true;
   // Dungeons: you can only stand on the floor
   if (m.floors) { const k = m.fall ? 3 : r; if (!(onFloor(m, x - k, y - k) && onFloor(m, x + k, y - k) && onFloor(m, x - k, y + k) && onFloor(m, x + k, y + k))) return true; }
   const cv = m.collapse; if (cv && cv.front != null && x > cv.x - 80 && x < cv.x + cv.w + 80 && y < cv.front + 30 && y > cv.y0 - 420) return true;
@@ -4234,12 +4236,14 @@ for (const g of DGL) if (player.level >= g.lv && !g.risen) g.pending = true;
 player.hp = stats().maxHp;
 
 function move(e, dx, dy, r) {
+  V3E = e;
   if (!blocked(map, e.x + dx, e.y, r)) e.x += dx;
   if (!blocked(map, e.x, e.y + dy, r)) e.y += dy;
+  V3E = null;
 }
 // Enemies walk around trees, rocks and ore when the straight way is blocked (Lee). Once they pick a side they keep to it for a moment, so they don't jitter
 function chase(f, dx, dy, r, dt) {
-  const step = Math.hypot(dx, dy); if (!step) return; const a0 = Math.atan2(dy, dx);
+  const step = Math.hypot(dx, dy); if (!step) return; V3E = f; const a0 = Math.atan2(dy, dx);
   const tryA = a => { const nx = f.x + Math.cos(a) * step, ny = f.y + Math.sin(a) * step; if (blocked(map, nx, ny, r)) return false; f.x = nx; f.y = ny; return true; };
   if (f.detT > 0) { f.detT -= dt; if (tryA(a0 + f.detA)) return; }
   if (tryA(a0)) return;
@@ -5800,7 +5804,7 @@ function showStore() {
 const SHOP_TABS = [["mount", "Steeds"], ["coat", "Coats"], ["weapon", "Weapons"], ["head", "Head"], ["body", "Body"], ["hands", "Hands"], ["feet", "Feet"], ["use", "Potions"], ["dye", "Dyes"], ["recipe", "Patterns"], ["sell", "Sell"], ["forge", "Forge"]];
 const shopCat = id => ITEMS[id].slot || (ITEMS[id].scroll ? "recipe" : ITEMS[id].dye ? "dye" : ITEMS[id].mount ? "mount" : ITEMS[id].coat ? "coat" : "use");
 let shopTab = {};
-const GAME_VER = 142; // shown in the Bag so Lee can tell which version the phone has
+const GAME_VER = 143; // shown in the Bag so Lee can tell which version the phone has
 // Sell all (Lee): every spare gear piece in the bag; never worn gear, quest items, materials or blueprints
 let sellAllAsk = false;
 const sellGear = () => Object.entries(player.bag).filter(([id, c]) => c > 0 && ITEMS[id].slot && !ITEMS[id].quest && !questKeeps(id));
@@ -6149,7 +6153,7 @@ function inkOpen() {
   if (ink.on) return inkClose();
   if (p.level < INK_LV) return toast(`Ink spells unlock at level ${INK_LV}`);
   if (!canAct() || paused || !panel.hidden) return;
-  if ((p.inkCd || 0) > 0 && !siteNear()) return toast(`Your quill is drying: ${Math.ceil(p.inkCd)}s`);
+  if ((p.inkCd || 0) > 0 && !v3Need()) return toast(`Your quill is drying: ${Math.ceil(p.inkCd)}s`);
   ink.on = true; ink.t = INK_TIME; ink.pts = []; ink.id = null; joy.active = false; sfx("shing"); document.body.classList.add("inking");
 }
 function inkClose() { ink.on = false; ink.id = null; ink.pts = []; document.body.classList.remove("inking"); }
@@ -6178,7 +6182,8 @@ function inkCast() {
   const pts = ink.pts.slice(), shape = inkShape(pts), p = player, s = stats(); inkClose();
   ink.fade = { pts, t: 0.6, ok: !!shape };
   if (!shape || !canAct()) { p.inkCd = 1.5; floater(p.x, p.y - 90, "The ink smudged", SOFT, 18); if (!st("inkTipSeen")) { player.st.inkTipSeen = 1; toast("Try a circle, a straight line or a zigzag"); } return; }
-  if (inkSiteCast(shape)) return;
+  if (v3Cast(shape, pts)) return;
+  if ((p.inkCd || 0) > 0 && !(shape === "zigzag" && knows("wall") && V3.herds.length)) { ink.fade.ok = false; floater(p.x, p.y - 90, "Your quill is still drying", SOFT, 18); return; }
   p.inkCd = INK_CD; bump("inkCast"); v2Count("ink");
   if (shape === "circle") {
     p.inkWard = Math.round(s.maxHp * 0.35); p.inkWardT = 8; sfx("shield");
@@ -6232,7 +6237,7 @@ function drawInk() {
     ctx.font = `${Math.round(Math.min(20, cssW / 27))}px ${FONT}`; ctx.textAlign = "center"; ctx.lineWidth = 4; ctx.strokeStyle = PAPER; ctx.fillStyle = INK;
     // Lee (v138): the quest box covered this line. While drawing, the quest box, map and menu row step aside, and the line sits under the health box
     const ty = (parseFloat(getComputedStyle(document.body).getPropertyValue("--hudb")) || 96) + 14;
-    const sn = siteNear(), msg = sn ? `Draw ${SHAPE_WORD[sn.shape]} to ${{ bridge: "rebuild the bridge", seal: "seal the crack", wall: "raise a wall", rewrite: "bring it back" }[sn.kind]}` : "Draw: circle = Ward, line = Lance, zigzag = Lightning"; ctx.strokeText(msg, cssW / 2, ty); ctx.fillText(msg, cssW / 2, ty);
+    const msg = "Draw: " + [`circle = Ward${knows("seal") ? " or Seal" : ""}`, `line = Lance${knows("bridge") ? " or Bridge" : ""}`, `zigzag = Lightning${knows("wall") ? " and Wall" : ""}`].join(", "); ctx.strokeText(msg, cssW / 2, ty); ctx.fillText(msg, cssW / 2, ty);
     ctx.fillStyle = "rgba(27,27,32,.55)"; ctx.fillRect(cssW / 2 - 90, ty + 12, 180 * Math.max(0, ink.t / INK_TIME), 5);
   }
   const P = ink.on ? ink.pts : ink.fade && ink.fade.pts, a = ink.on ? 1 : ink.fade ? ink.fade.t / 0.6 : 0;
@@ -7086,7 +7091,7 @@ const testTap = () => {
 // Also in the Bag: the version number is a Tester button in TestFlight and on the play site
 function openTester() {
   openPanel(`<h2>Tester tools</h2><p class="soft">For testing the game. This changes your hero.</p>
-    <div class="list"><div class="item"><div>New in version 142<small>Jumps to each new thing at its level, in the best shop gear, with its quest started</small></div><div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">${V2_JUMPS.map(([k, l]) => `<button type="button" data-act="v2" data-arg="${k}">${l}</button>`).join("")}</div></div>
+    <div class="list"><div class="item"><div>New in version 142 and 143<small>Jumps to each new thing at its level, in the best shop gear, with its quest started</small></div><div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">${V2_JUMPS.map(([k, l]) => `<button type="button" data-act="v2" data-arg="${k}">${l}</button>`).join("")}</div></div>
       <div class="item"><div>Jump to level 7<small>One kill away from level 8, to see the Drowned Temple rise</small></div><button type="button" data-act="lv7">Go</button></div>
       <div class="item"><div>Watch a dungeon appear<small>Puts you one kill below its level, in the best gear for that level, next to where it appears</small></div><div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">${[["hollow", "Hollow 12"], ...DGL.map(g => [g.id, `${g.name.replace(/^The /, "").split(" ")[0]} ${g.lv}`])].map(([id, l]) => `<button type="button" data-act="pre" data-arg="${id}">${l}</button>`).join("")}</div></div>
       <div class="item"><div>Open the Inkstone Keep raid<small>Level 50, best gear, all seven stones, 10 greater potions, at the Keep's gate</small></div><button type="button" data-act="keep">Go</button></div>
@@ -7311,6 +7316,7 @@ function update(dt) {
     sh.x += sh.vx * dt; sh.y += sh.vy * dt; sh.life -= dt;
     if (sh.grace > 0) sh.grace -= dt;
     else if (!map.openShots && blocked(map, sh.x, sh.y + 30, 2, true) && !(sh.kind === "rock" && sh.life > 0.3)) sh.life = 0;
+    if (sh.life > 0 && map.id === "world" && V3.walls.length && V3.walls.some(w => wallHit(w, sh.x, sh.y + 30, 14))) { sh.life = 0; fx.push({ kind: "ring", x: sh.x, y: sh.y + 30, r: 18, life: 0.25, max: 0.25, color: INK }); }
     if (!p.dead && Math.abs(sh.x - p.x) < (map.vehicle ? 26 : 14) && sh.y > p.y - 70 && sh.y < p.y - 5) {
       if (p.dodgeT > 0) continue;
       hurtPlayer(sh.atk, sh.lv); sh.life = 0;
@@ -10161,91 +10167,331 @@ function openSpot([x0, y0], rx = 240, ry = 120) { const W = MAPS.world;
 const v2st = () => player.st.v2 || (player.st.v2 = { inkDone: [], wk: null, rec: {} });
 const SHAPE_WORD = { line: "a straight line", circle: "a circle", zigzag: "a zigzag" };
 
-// ---------- 1. Ink quests: draw the right shape at the right place ----------
-// bridge: an erased bridge over a lava crack (line). seal: a humming crack that leaks spiders (circle).
-// wall: a spreading ink flood that leaks shades (zigzag). rewrite: a blank patch where something was erased (the shape on its sign)
+// ---------- 1. Ink powers (v143, Lee: "it should be fun and kind of spontaneous where to draw the things") ----------
+// No signs. Each late zone's quest teaches one power, once. After that the world simply has needs:
+// chasms nobody can cross (a straight line from ground to ground becomes a bridge), cracks that keep spitting out
+// monsters (a circle around one stitches it shut), and herds that charge at you (a zigzag leaves a wall they crash into)
+const V3 = { ch: [], br: [], walls: [], herds: [], nests: [], posts: [], scouts: [], chests: [], forges: [], amb: { nestT: 70, herdT: 45 }, loaded: false };
+const v3L = () => { const V = v2st(); return V.learn || (V.learn = {}); };
+const knows = k => !!v3L()[k];
+const v3Got = () => { const V = v2st(); return V.ink3 || (V.ink3 = []); };
+const v3Has = id => v3Got().includes(id);
+const CH_LOOK = { lava: ["#c2461e", "#ffb04a"], crystal: ["#3a2a6a", "#b9a2ff"], ink: ["#15151c", "#4a4a6a"], void: ["#ffffff", "#f0b8c4"], tear: ["#2a1424", "#c25a70"] };
+// --- where you can't walk: a ring of chasm around an island, or a long band across the way
+function chIn(c, x, y, pad = 0) {
+  if (c.on === false) return false;
+  if (c.band) { const dx = c.bx - c.ax, dy = c.by - c.ay, L2 = dx * dx + dy * dy, t = ((x - c.ax) * dx + (y - c.ay) * dy) / L2; if (t < 0 || t > 1) return false;
+    return Math.hypot(c.ax + dx * t - x, c.ay + dy * t - y) < c.w / 2 + pad; }
+  const d = Math.hypot(x - c.x, (y - c.y) / c.ky); return d > c.r1 - pad && d < c.r2 + pad;
+}
+const chNear = (c, x, y, r) => Math.abs(x - c.cx) < c.R + r && Math.abs(y - c.cy) < c.R + r;
+const segT = (ax, ay, bx, by, x, y) => { const dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy || 1; return ((x - ax) * dx + (y - ay) * dy) / L2; };
+const segD = (ax, ay, bx, by, x, y) => { const t = Math.max(0, Math.min(1, segT(ax, ay, bx, by, x, y))); return Math.hypot(ax + (bx - ax) * t - x, ay + (by - ay) * t - y); };
+const onBr = (x, y) => V3.br.some(b => segD(b.x1, b.y1, b.x2, b.y2, x, y) < 36);
+const chAt = (x, y, pad = 0) => V3.ch.find(c => chNear(c, x, y, 40) && chIn(c, x, y, pad));
+const wallHit = (w, x, y, r) => { if (Math.abs(x - w.cx) > w.R + r || Math.abs(y - w.cy) > w.R + r) return false; for (let i = 1; i < w.pts.length; i++) if (segD(w.pts[i - 1][0], w.pts[i - 1][1], w.pts[i][0], w.pts[i][1], x, y) < r) return true; return false; };
+V3B = (x, y, r, shot) => {
+  if (!shot) for (const c of V3.ch) if (chNear(c, x, y, r) && chIn(c, x, y, r * 0.5) && !onBr(x, y)) return true;
+  // your own ink walls let you through, and the big bosses shrug them off
+  if (!shot && V3E !== player && !(V3E && V3E.d && V3E.d.boss)) for (const w of V3.walls) if (wallHit(w, x, y, r + 14)) return true;
+  return false;
+};
+function addChasm(c) {
+  if (c.band) { c.cx = (c.ax + c.bx) / 2; c.cy = (c.ay + c.by) / 2; c.R = Math.hypot(c.bx - c.ax, c.by - c.ay) / 2 + c.w; }
+  else { c.cx = c.x; c.cy = c.y; c.R = c.r2 + 20; }
+  V3.ch.push(c); return c;
+}
+// a ring chasm in open ground: the whole ring and its island are clear of rocks, rivers, camps and enemy dens
+function islandAt(zid, k, side, r1, r2, look, id) {
+  const W = MAPS.world, ky = 0.55; let [x, y] = openSpot(zpt(zid, k, side), r2 + 90, (r2 + 90) * ky);
+  // every bit of the ring and its island must be open ground, so a bridge can land anywhere and nothing hides in the drop
+  const clearAll = (x, y, m = 130) => { for (let gy = -(r2 + m) * ky; gy <= (r2 + m) * ky; gy += 30) for (let gx = -(r2 + m); gx <= r2 + m; gx += 30) if ((gx / (r2 + m)) ** 2 + (gy / ((r2 + m) * ky)) ** 2 < 1 && (blocked(W, x + gx, y + gy, 14) || W.riverGap(x + gx, y + gy) < 60)) return false; const Z = W.zoneAt(x, y), Z1 = W.zoneAt(x + r2 + 200, y), Z2 = W.zoneAt(x - r2 - 200, y), Z3 = W.zoneAt(x, y + r2), Z4 = W.zoneAt(x, y - r2); return !inCamp(W, x, y, 1.6) && [Z, Z1, Z2, Z3, Z4].every(z => z && z.id === zid); };
+  const ok = (x, y, m) => W.spawners.every(s => Math.hypot(s.x - x, (s.y - y) / ky) > r2 + 260) && V3.ch.every(c => Math.hypot(c.cx - x, c.cy - y) > c.R + r2 + 200) && clearAll(x, y, m);
+  if (!ok(x, y)) { const Z = W.ZONES.find(z => z.id === zid), x0 = x, y0 = y, cand = [];
+    for (let gx = Z.x + r2 + 200; gx < Z.x + Z.w - r2 - 200; gx += 160) for (let gy = Z.y + r2; gy < Z.y + Z.h - r2; gy += 120) cand.push([gx, gy, Math.hypot(gx - x0, gy - y0)]);
+    cand.sort((a, b) => a[2] - b[2]); const hit = cand.find(([cx, cy]) => ok(cx, cy)) || cand.find(([cx, cy]) => ok(cx, cy, 40)); if (hit) [x, y] = hit; else console.warn("no room for island", id); }
+  return addChasm({ id, x, y, r1, r2, ky, look, zone: zid });
+}
+// --- the four quests that teach (and test) the powers
 const INKQ = [
-  { id: "ink_ember", zone: "ember", giver: "cinder", lv: 31, kind: "bridge", title: "Bridges of Ink",
-    text: "The Herald's dashes rubbed out the three bridges over the lava cracks. Nobody can reach the far forges now. You carry a quill: draw them back. A straight line across each crack should do it.",
-    done: "Three bridges, and every one of them holds. The smiths are already arguing about who crosses first.", spots: [[0.35, 0.5], [0.55, -0.45], [0.75, 0.3]] },
-  { id: "ink_shard", zone: "shard", giver: "lumen", lv: 36, kind: "seal", title: "Seal the Singing Cracks",
-    text: "Three crystals have cracked open, and spiders are crawling out of the light. Draw a circle around each crack to seal it. Expect company while you work.",
-    done: "The cracks have stopped singing. That silence is the nicest thing I've heard all week.", spots: [[0.3, -0.4], [0.5, 0.45], [0.72, -0.3]] },
-  { id: "ink_blot", zone: "blot", giver: "vell", lv: 41, kind: "wall", title: "Hold Back the Ink Tide",
-    text: "The spilled ink is rising in three places and creeping toward the camp. Shades climb out of it as it spreads. Draw a zigzag wall in front of each flood before it reaches us.",
-    done: "Three walls, and the tide stops at every one. You may have just saved Last Lantern from drowning.", spots: [[0.3, 0.4], [0.5, -0.4], [0.7, 0.35]] },
-  { id: "ink_reach", zone: "reach", giver: "rhea", lv: 46, kind: "rewrite", title: "Rewrite the Reach",
-    text: "The Eraser rubbed out a pond, a road and a hill out there. Just gone, white as paper. Each one has a marker my scouts left, showing what used to be there. Draw each one back.",
-    done: "A pond, a road and a hill, right where they belong. The map just got a little bigger again.", spots: [[0.3, -0.35, "circle"], [0.5, 0.4, "line"], [0.7, -0.3, "zigzag"]] },
+  { id: "ink_ember", zone: "ember", giver: "cinder", lv: 31, kind: "bridge", title: "Bridges of Ink", label: "Forges lit",
+    text: "The Herald's dashes rubbed out every bridge to the three island forges, and their fires are dying out there in the lava. Nobody here can reach them. You carry a quill, though. Draw a straight line from one bank to the other and your ink sets hard enough to walk on. Go light the forges.",
+    done: "Three forges burning again. The smiths are already arguing about who gets to cross your bridges first." },
+  { id: "ink_shard", zone: "shard", giver: "lumen", lv: 36, kind: "seal", title: "The Spitting Cracks", label: "Cracks closed",
+    text: "Three cracks have opened in the fields, and spiders keep pouring out of them. Swords go right through the light, I've watched people try. But ink can stitch things. Wrap one in a circle and it should close for good.",
+    done: "The fields are quiet. No more spiders crawling out of the ground. That's the nicest silence I've heard all week." },
+  { id: "ink_blot", zone: "blot", giver: "vell", lv: 41, kind: "wall", title: "Stampede", label: "Lantern posts saved",
+    text: "Blot boars run in herds out of the ink and trample whatever is in the way. Three of our lantern posts are out there, and the herds keep knocking them flat. Stand by each post while the herds come through and keep it standing. Your zigzags leave ink behind now, and nothing gets through ink.",
+    done: "All three posts standing, and a pile of very confused boars. Last Lantern owes you." },
+  { id: "ink_reach", zone: "reach", giver: "rhea", lv: 46, kind: "all", title: "The Last Scouts", label: "Scouts brought home",
+    text: "Three of my scouts are cut off out there. The Eraser rubbed out the ground all around them, and they're standing on little islands of what's left. Use everything your quill knows and bring them home.",
+    done: "All three, home and in one piece. They won't stop talking about the hero who walks on ink." },
 ];
-const INK_KIND_SHAPE = { bridge: "line", seal: "circle", wall: "zigzag" };
+const INK_TEACH = {
+  bridge: ["Ink Bridges", "M6 44 L18 44 M42 44 L54 44 M14 34 L46 34", "Draw a straight line across a gap, starting and ending on solid ground, and your ink sets into a bridge you can walk on. Bridges you draw stay where you put them. Keep an eye out: some places out here can only be reached by bridge."],
+  seal: ["Ink Seals", "M22 30 L28 22 L32 32 L38 24 M30 28 m-20 0 a20 16 0 1 0 40 0 a20 16 0 1 0 -40 0", "Some cracks keep spitting out monsters, and blades pass right through them. Draw a circle around one and your ink stitches it shut for good."],
+  wall: ["Ink Walls", "M10 40 L20 20 L30 40 L40 20 L50 40", "Your zigzag now leaves a wall of ink where you drew it for a few seconds. You can step through it, but nothing else can, and anything charging at you smashes into it."],
+};
 for (const Q of INKQ) {
-  Q.spots.forEach(([k, side, shape], i) => { const [x, y] = openSpot(zpt(Q.zone, k, side)); V2.sites.push({ id: `${Q.id}_${i}`, q: Q.id, kind: Q.kind, shape: shape || INK_KIND_SHAPE[Q.kind], x, y, zone: Q.zone, spawnT: 2 }); });
-  const at = V2.sites.find(s => s.q === Q.id);
-  QUESTS.push({ id: Q.id, giver: Q.giver, title: Q.title, where: zWhere(Q.zone, [at.x, at.y]), needs: [], req: () => player.level >= Q.lv, text: Q.text,
-    goal: { type: "collect", thing: Q.id, n: Q.spots.length, label: Q.kind === "bridge" ? "Bridges drawn" : Q.kind === "seal" ? "Cracks sealed" : Q.kind === "wall" ? "Walls drawn" : "Places rewritten" },
-    mark: [at.x, at.y], reward: { xp: FOES[MAINLAND.find(m => m.id === Q.zone).qa.foe].xp * 22, coins: Math.round(foeCoin(Q.lv) * 24), gems: 5 }, done: Q.done });
+  const ids = []; let mark = null;
+  if (Q.id === "ink_ember") [[0.33, 0.55], [0.55, -0.5], [0.78, 0.35]].forEach(([k, s], i) => { const c = islandAt("ember", k, s, 120, 300, "lava", `forge${i}`); V3.forges.push({ id: `ink_ember_${i}`, x: c.x, y: c.y - 10, q: Q.id }); ids.push(c); });
+  if (Q.id === "ink_shard") [[0.3, -0.45], [0.5, 0.5], [0.72, -0.35]].forEach(([k, s], i) => { const [x, y] = openSpot(zpt("shard", k, s), 200, 110); V3.nests.push({ id: `ink_shard_${i}`, x, y, foe: "crystal_spider", q: Q.id, spawnT: 1, kids: [] }); ids.push({ x, y }); });
+  if (Q.id === "ink_blot") [[0.3, 0.45], [0.52, -0.45], [0.72, 0.4]].forEach(([k, s], i) => { const [x, y] = openSpot(zpt("blot", k, s), 420, 240); V3.posts.push({ id: `ink_blot_${i}`, x, y, q: Q.id, look: "lantern", waves: 3, herd0: 5, foe: "blot", state: "wait", hp: 3 }); ids.push({ x, y }); });
+  if (Q.id === "ink_reach") [[0.28, -0.5], [0.5, 0.55], [0.74, -0.4]].forEach(([k, s], i) => { const c = islandAt("reach", k, s, 150, 330, "void", `scout${i}`);
+    const sc = { id: `ink_reach_${i}`, x: c.x, y: c.y, q: Q.id, t: 0, f: 1, look: { body: "#5a7a4a", hat: ["feather", "#c25a70"] }, name: ["Pip", "Wren", "Moss"][i] };
+    V3.scouts.push(sc); if (i === 1) V3.nests.push({ id: `ink_reach_nest`, x: c.x + 70, y: c.y + 14, foe: "smudge", q: Q.id, scout: sc, spawnT: 2, kids: [] });
+    if (i === 2) V3.posts.push({ id: `ink_reach_2p`, x: c.x, y: c.y, q: Q.id, look: "scout", scout: sc, waves: 2, herd0: 5, foe: "eraser", state: "wait", hp: 3, trigger: 120 });
+    ids.push(c); });
+  mark = [ids[0].x, ids[0].y];
+  QUESTS.push({ id: Q.id, giver: Q.giver, title: Q.title, where: zWhere(Q.zone, mark), needs: [], req: () => player.level >= Q.lv, text: Q.text,
+    goal: { type: "collect", thing: Q.id, n: 3, label: Q.label }, mark,
+    reward: { xp: FOES[MAINLAND.find(m => m.id === Q.zone).qa.foe].xp * 22, coins: Math.round(foeCoin(Q.lv) * 24), gems: 5 }, done: Q.done });
 }
-const siteDone = s => v2st().inkDone.includes(s.id);
-const siteLive = s => quests[s.q]?.state === "active" && !siteDone(s);
-const siteNear = () => map.id === "world" ? V2.sites.filter(siteLive).find(s => Math.hypot(player.x - s.x, player.y - s.y) < 360) : null;
-// an ink cast near a live site goes to the site: the right shape fixes it, the wrong one gets a hint
-function inkSiteCast(shape) {
-  const s = siteNear(); if (!s) return false;
-  if (shape !== s.shape) { floater(s.x, s.y - 110, `This needs ${SHAPE_WORD[s.shape]}`, BLOOD, 20); return false; }
-  v2st().inkDone.push(s.id); s.doneT = 1.2; sfx("rare"); shake = Math.max(shake, 7);
-  fx.push({ kind: "ring", x: s.x, y: s.y, r: 170, life: 0.7, max: 0.7, color: INK });
-  for (const f of map.foes.filter(f => f.inkSite === s)) { f.stunT = Math.max(f.stunT || 0, 2); }
-  const word = { bridge: "Bridge drawn!", seal: "Crack sealed!", wall: "Wall raised!", rewrite: "Rewritten!" }[s.kind];
-  floater(s.x, s.y - 120, word, GOLD, 26); questEvent("collect", s.q); player.inkCd = Math.min(player.inkCd || 0, 2); return true;
+// --- islands with something worth reaching: a chest on each, in all four late lands
+const CHESTS = [["ember", 0.45, 0.05, "lava"], ["ember", 0.9, -0.3, "lava"], ["shard", 0.4, 0.1, "crystal"], ["shard", 0.85, 0.45, "crystal"],
+  ["blot", 0.4, 0.05, "ink"], ["blot", 0.88, -0.35, "ink"], ["reach", 0.4, 0.05, "void"], ["reach", 0.62, -0.05, "void"], ["reach", 0.9, 0.4, "void"]];
+CHESTS.forEach(([z, k, s, look], i) => { const c = islandAt(z, k, s, 95, 260, look, `chest${i}`); V3.chests.push({ id: `chest_${i}`, x: c.x, y: c.y, lv: MAINLAND.find(m => m.id === z).lo + 3 }); });
+const zoneOf = (x, y) => MAINLAND.find(z => { const Z = MAPS.world.zoneAt(x, y); return Z && Z.id === z.id; });
+
+// --- casting: a shape drawn over a need goes to the need
+function v3Need() { // is there something on screen that your quill can fix right now? Then it doesn't have to be dry
+  if (map.id !== "world") return false; const vw = cssW / view, vh = cssH / view, mx = camX + vw / 2, my = camY + vh / 2, near = (x, y, r) => Math.abs(x - mx) < vw / 2 + r && Math.abs(y - my) < vh / 2 + r;
+  return knows("bridge") && V3.ch.some(c => c.on !== false && near(c.cx, c.cy, c.R)) || knows("seal") && V3.nests.some(n => nestLive(n) && near(n.x, n.y, 60)) || knows("wall") && V3.herds.length > 0;
 }
-function inkSitesTick(dt) {
+function v3Cast(shape, pts) {
+  if (map.id !== "world") return false;
+  const p = player, W = pts.map(toWorld);
+  if (shape === "line" && knows("bridge")) {
+    const a = W[0], b = W[W.length - 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]), N = Math.max(8, Math.ceil(L / 14));
+    const over = []; for (let i = 1; i < N; i++) { const c = chAt(a[0] + (b[0] - a[0]) * i / N, a[1] + (b[1] - a[1]) * i / N); if (c && !over.includes(c)) over.push(c); }
+    if (!over.length) return false;
+    if (chAt(a[0], a[1], 10) || chAt(b[0], b[1], 10)) { floater((a[0] + b[0]) / 2, (a[1] + b[1]) / 2 - 40, "It fell in. Start and end on solid ground", SOFT, 20); ink.fade.ok = false; sfx("splash"); p.inkCd = Math.max(p.inkCd || 0, 1); return true; }
+    if (L > 1100) { floater((a[0] + b[0]) / 2, (a[1] + b[1]) / 2 - 40, "Too long to hold", SOFT, 20); ink.fade.ok = false; p.inkCd = Math.max(p.inkCd || 0, 1); return true; }
+    const br = { x1: Math.round(a[0]), y1: Math.round(a[1]), x2: Math.round(b[0]), y2: Math.round(b[1]), c: over.map(c => c.id), t0: clock, temp: over.some(c => c.temp) };
+    // two bridges per chasm at most; the oldest one crumbles
+    for (const id of br.c) { const mine = V3.br.filter(o => o.c.includes(id)); if (mine.length >= 2) V3.br.splice(V3.br.indexOf(mine[0]), 1); }
+    V3.br.push(br); if (!br.temp) { v2st().br = V3.br.filter(o => !o.temp).map(o => [o.c.join("|"), o.x1, o.y1, o.x2, o.y2]); save(); }
+    sfx("clank"); shake = Math.max(shake, 4); floater((a[0] + b[0]) / 2, (a[1] + b[1]) / 2 - 40, "Bridge!", GOLD, 24); bump("bridges"); v2Count("ink");
+    p.inkCd = Math.max(p.inkCd || 0, 2); return true;
+  }
+  if (shape === "circle" && knows("seal")) {
+    let cx = 0, cy = 0; W.forEach(([x, y]) => { cx += x; cy += y; }); cx /= W.length; cy /= W.length;
+    const inside = (x, y) => { let c = false; for (let i = 0, j = W.length - 1; i < W.length; j = i++) { const [xi, yi] = W[i], [xj, yj] = W[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi || 1e-9) + xi) c = !c; } return c; };
+    const got = V3.nests.filter(n => nestLive(n) && (inside(n.x, n.y) || Math.hypot(n.x - cx, n.y - cy) < 70));
+    if (!got.length) return false;
+    for (const n of got) sealNest(n);
+    p.inkCd = Math.max(p.inkCd || 0, 2); v2Count("ink"); return true;
+  }
+  if (shape === "zigzag" && knows("wall")) {
+    const P = W.filter((_, i) => i % 3 === 0).concat([W[W.length - 1]]); let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; P.forEach(([x, y]) => { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); });
+    V3.walls.push({ pts: P, t: 7, max: 7, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, R: Math.max(x1 - x0, y1 - y0) / 2 + 20 }); if (V3.walls.length > 3) V3.walls.shift();
+    for (const f of map.foes) if (!f.d.boss && V3.walls.some(w => wallHit(w, f.x, f.y, f.d.r + 14))) { const w = V3.walls[V3.walls.length - 1], dx = f.x - w.cx, dy = f.y - w.cy, dd = Math.hypot(dx, dy) || 1; f.kx = dx / dd * 160; f.ky = dy / dd * 160; }
+    return false; // the lightning still strikes
+  }
+  return false;
+}
+// --- cracks that spit monsters
+const nestLive = n => !n.sealed && (n.q ? quests[n.q]?.state === "active" && !v3Has(n.id) : true);
+function sealNest(n) {
+  n.sealed = true; n.sealT = 1.2; sfx("rare"); shake = Math.max(shake, 7); fx.push({ kind: "ring", x: n.x, y: n.y, r: 150, life: 0.7, max: 0.7, color: INK });
+  for (const f of map.foes) if (f.v3nest === n) f.stunT = Math.max(f.stunT || 0, 2);
+  floater(n.x, n.y - 90, "Sealed!", GOLD, 26); bump("seals");
+  if (n.q) { v3Got().push(n.id); if (!n.scout) questEvent("collect", n.q); save(); }
+  else { const lv = Math.max(30, player.level); gainXp(Math.round(FOES[n.foe].xp * 6)); const c = Math.round(foeCoin(lv) * 6); player.coins += c; floater(n.x, n.y - 60, `+${c} coins`, GOLD, 18); }
+}
+function nestTick(n, dt) {
+  if (!nestLive(n)) return;
+  const d = Math.hypot(player.x - n.x, player.y - n.y); if (d > 900 || player.dead) return;
+  n.kids = n.kids.filter(f => f.hp > 0 && map.foes.includes(f)); n.pulse = Math.max(0, (n.pulse || 0) - dt);
+  if ((n.spawnT -= dt) > 0 || n.kids.length >= (n.max || 4)) return; n.spawnT = n.every || 4;
+  const sp = n.sp || (n.sp = { foe: n.foe, x: n.x, y: n.y, r: 0, n: 0, live: 0, respawn: 1e9, back: [] }), a = Math.random() * 6.28;
+  const f = spawnAt(map, sp, n.foe, n.x + Math.cos(a) * 50, n.y + Math.sin(a) * 30); f.v3nest = n; f.noLeash = true; aggro(f); n.kids.push(f); n.pulse = 0.5;
+  fx.push({ kind: "ring", x: n.x, y: n.y, r: 60, life: 0.35, max: 0.35, color: n.foe === "smudge" ? "#c25a70" : "#b9a2ff" }); sfx("slap");
+}
+// --- charging herds: a dark streak on the ground shows where they'll run, then they come at full tilt
+const RAM_LOOK = { blot: ["#1b1b20", "#f4ecd6"], eraser: ["#f0b8c4", "#c25a70"] };
+function herdAt(tx, ty, opt = {}) {
+  const n = opt.n || 5, sp = opt.speed || 600, look = opt.look || "blot"; let a = opt.ang;
+  if (a == null) { // pick a way in with open ground, so the herd really arrives
+    for (let t = 0; t < 12; t++) { const aa = Math.random() * 6.28; let ok = true; for (let s = 1; s <= 12 && ok; s++) { const x = tx - Math.cos(aa) * 900 * s / 12, y = ty - Math.sin(aa) * 900 * s / 12; if (blocked(map, x, y, 18) && !(look === "eraser" && chAt(x, y, 20))) ok = false; } if (ok) { a = aa; break; } }
+    if (a == null) return null; }
+  const ux = Math.cos(a), uy = Math.sin(a), rams = [];
+  for (let i = 0; i < n; i++) { const off = (i - (n - 1) / 2) * 62, back = 900 + (i % 2) * 90; rams.push({ x: tx - ux * back - uy * off, y: ty - uy * back + ux * off, alive: true }); }
+  const H = { rams, ux, uy, sp, warn: opt.warn || 1.5, t: 0, look, dmg: opt.dmg || 0.22, target: opt.target || null, life: 3.6, crashed: 0, n, ambient: !!opt.ambient };
+  V3.herds.push(H); sfx("rumble"); shake = Math.max(shake, 3); return H;
+}
+function v3Hurt(frac, ux, uy) {
+  const p = player; if (p.dead || p.dodgeT > 0 || p.dashT > 0 || p.graceT > 0 || inSafe()) return false;
+  let dmg = Math.round(stats().maxHp * frac);
+  if (p.inkWard > 0) { const s = Math.min(p.inkWard, dmg); p.inkWard -= s; dmg -= s; }
+  if (dmg > 0) { p.hp = Math.max(1, p.hp - dmg); p.hurtT = 0.25; p.lastHurt = clock; floater(p.x, p.y - 76, `-${dmg}`, BLOOD, 24); sfx("hurt"); }
+  for (let i = 0; i < 10; i++) move(p, ux * 18, uy * 18, 12); shake = Math.max(shake, 8); return true;
+}
+function herdTick(H, dt) {
+  H.t += dt; if (H.t < H.warn) return;
+  const step = H.sp * dt;
+  for (const r of H.rams) { if (!r.alive) continue;
+    const nx = r.x + H.ux * step, ny = r.y + H.uy * step;
+    if (V3.walls.some(w => wallHit(w, nx, ny, 30))) { r.alive = false; H.crashed++; fx.push({ kind: "ring", x: nx, y: ny, r: 46, life: 0.4, max: 0.4, color: INK }); floater(nx, ny - 50, "Crash!", INK, 20); sfx("boom"); shake = Math.max(shake, 4);
+      gainXp(Math.round(FOES.blot_hound.xp * 0.5)); player.coins += Math.round(foeCoin(Math.max(40, player.level)) * 0.5); continue; }
+    const C = chAt(nx, ny, 4); if (C && !(H.look === "eraser" && C.look === "void") && !onBr(nx, ny)) { r.alive = false; fx.push({ kind: "ring", x: nx, y: ny, r: 30, life: 0.3, max: 0.3, color: SOFT }); continue; }
+    V3E = null; if (!C && blocked(map, nx, ny, 16)) { r.alive = false; fx.push({ kind: "ring", x: nx, y: ny, r: 30, life: 0.3, max: 0.3, color: SOFT }); continue; }
+    r.x = nx; r.y = ny;
+    if (!r.hit && !(H.hitAt > clock - 0.9) && Math.hypot(r.x - player.x, r.y - player.y) < 44) { r.hit = v3Hurt(H.dmg, H.ux, H.uy); if (r.hit) H.hitAt = clock; }
+    const T = H.target; if (T && T.hp > 0 && Math.hypot(r.x - T.x, r.y - T.y) < 56) { r.alive = false; T.hp--; T.hitT = 0.4; sfx("clank"); shake = Math.max(shake, 5); fx.push({ kind: "ring", x: T.x, y: T.y, r: 60, life: 0.35, max: 0.35, color: BLOOD }); }
+  }
+  H.life -= dt; if (H.crashed >= H.n && H.n >= 3) { floater(player.x, player.y - 120, "Stampede stopped!", GOLD, 26); sfx("level"); const c = Math.round(foeCoin(Math.max(40, player.level)) * 4); player.coins += c; H.life = 0; }
+}
+// --- a post (or a scout) the herds come for: keep it standing through every wave
+function postTick(P, dt) {
+  const on = quests[P.q]?.state === "active" && !v3Has(P.id); if (!on) { P.state = "wait"; return; }
+  P.hitT = Math.max(0, (P.hitT || 0) - dt);
+  const d = Math.hypot(player.x - P.x, player.y - P.y);
+  if (P.state === "wait") { if ((P.cool = (P.cool || 0) - dt) > 0) return; if (d < (P.trigger || 380) && !player.dead && panel.hidden && !cine) { P.state = "on"; P.wave = 0; P.next = 2.5; P.hp = 3; P.herd = null; banner(P.look === "scout" ? "Here they come!" : "The ground is shaking", P.look === "scout" ? `${P.scout.name} is pointing at the dust` : "Keep the lantern post standing"); } return; }
+  if (P.state !== "on") return;
+  if (player.dead || d > 1300) { P.state = "wait"; P.cool = 3; return; }
+  if (P.hp <= 0) { P.state = "wait"; P.cool = 6; banner(P.look === "scout" ? `${P.scout.name} got knocked flat` : "The post went down", "Give them a moment, then try again"); return; }
+  if (P.herd && V3.herds.includes(P.herd)) return;
+  if ((P.next -= dt) > 0) return;
+  if (P.wave >= P.waves) { P.state = "done"; v3Got().push(P.id); save(); sfx("quest"); floater(P.x, P.y - 110, P.look === "scout" ? "Safe!" : "Still standing!", GOLD, 26); if (!P.scout) questEvent("collect", P.q); return; }
+  P.wave++; P.next = 2.2; P.herd = herdAt(P.x, P.y, { n: P.herd0 || 5, look: P.foe, target: P, warn: 1.6, speed: 560 + P.wave * 30 });
+}
+// --- the world ticks: teach once, keep needs coming, keep things fair
+function v3Load() {
+  V3.loaded = true; V3.br = (v2st().br || []).map(([c, x1, y1, x2, y2]) => ({ c: c.split("|"), x1, y1, x2, y2, t0: -9 }));
+  for (const Q of INKQ) if (Q.kind !== "all" && quests[Q.id] && v2st().learn?.[Q.kind] == null && quests[Q.id].state === "done") v3L()[Q.kind] = 1;
+}
+function v3Teach(k) {
+  v3L()[k] = 1; save(); const [name, d, text] = INK_TEACH[k];
+  paused = true; skTutPause = true;
+  openPanel(`<h2>New: ${name}</h2><div class="list"><div class="item"><div><svg viewBox="0 0 60 60" width="64" height="64" aria-hidden="true"><path d="${d}" fill="none" stroke="${INK}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg><small>${text}</small></div></div></div>
+    <p class="soft">Your quill never dries when there is something it can fix right in front of you.</p><div class="row"><button data-act="close" type="button">Got it</button></div>`);
+}
+function rescue(e, r) { // nobody stays stuck inside a chasm (an old save, a knockback)
+  const c = chAt(e.x, e.y, r * 0.5); if (!c || onBr(e.x, e.y)) return;
+  if (c.band) { const t = segT(c.ax, c.ay, c.bx, c.by, e.x, e.y), px = c.ax + (c.bx - c.ax) * t, py = c.ay + (c.by - c.ay) * t, dx = e.x - px, dy = e.y - py, dd = Math.hypot(dx, dy) || 1; e.x = px + dx / dd * (c.w / 2 + r + 6); e.y = py + dy / dd * (c.w / 2 + r + 6); return; }
+  const dx = e.x - c.x, dy = (e.y - c.y) / c.ky, d = Math.hypot(dx, dy) || 1, to = d - c.r1 < c.r2 - d ? c.r1 - r - 6 : c.r2 + r + 6; e.x = c.x + dx / d * to; e.y = c.y + dy / d * to * c.ky;
+}
+function v3Tick(dt) {
+  if (!V3.loaded) v3Load();
   if (map.id !== "world") return;
-  for (const s of V2.sites) {
-    if (s.doneT > 0) s.doneT -= dt;
-    // an open lava crack burns anyone who walks into it, until a bridge is drawn across
-    if (s.kind === "bridge" && !siteDone(s) && !player.dead && !player.dodgeT && ((player.x - s.x) / 150) ** 2 + ((player.y - s.y) / 34) ** 2 < 1 && (s.burnT = (s.burnT || 0) - dt) <= 0) { s.burnT = 0.5; hurtPlayer(stats().maxHp * 0.05 * 3, player.level); floater(player.x, player.y - 80, "Hot!", BLOOD, 18); }
-    if (!siteLive(s) || (s.kind !== "seal" && s.kind !== "wall")) continue;
-    const d = Math.hypot(player.x - s.x, player.y - s.y); if (d > 700 || player.dead) continue;
-    // seals and floods leak foes while you're close, a few at a time
-    if ((s.spawnT -= dt) > 0) continue; s.spawnT = 7;
-    const mine = map.foes.filter(f => f.inkSite === s); if (mine.length >= 3) continue;
-    const id = s.kind === "seal" ? "crystal_spider" : "shade", sp = s.sp || (s.sp = { foe: id, x: s.x, y: s.y, r: 0, n: 0, live: 0, respawn: 1e9, back: [] });
-    for (let i = 0; i < 2; i++) { const a = Math.random() * 6.28, f = spawnAt(map, sp, id, s.x + Math.cos(a) * 90, s.y + Math.sin(a) * 60); f.inkSite = s; aggro(f); }
-    if (!s.said) { s.said = true; banner(s.kind === "seal" ? "Something crawls out of the light!" : "Shades climb out of the ink!", `Draw ${SHAPE_WORD[s.shape]} to close it`); }
-  }
+  const p = player;
+  // teach each power the first time its quest is taken
+  if (panel.hidden && !cine && !transition && !p.dead && !fighting()) for (const Q of INKQ) if (Q.kind !== "all" && !knows(Q.kind) && quests[Q.id] && quests[Q.id].state !== "offered") { v3Teach(Q.kind); break; }
+  rescue(p, 12); for (const f of map.foes) if (Math.abs(f.x - p.x) < 1400 && Math.abs(f.y - p.y) < 1400 && !f.d.boss) rescue(f, f.d.r);
+  for (const w of V3.walls) w.t -= dt; V3.walls = V3.walls.filter(w => w.t > 0);
+  for (const H of V3.herds) herdTick(H, dt); V3.herds = V3.herds.filter(H => H.life > 0 && H.rams.some(r => r.alive));
+  for (const n of V3.nests) { nestTick(n, dt); if (n.sealT > 0) n.sealT -= dt; }
+  for (const P of V3.posts) postTick(P, dt);
+  // the forges and the chests: walk up to them
+  for (const F of V3.forges) if (quests[F.q]?.state === "active" && !v3Has(F.id) && Math.hypot(p.x - F.x, p.y - F.y) < 90) { v3Got().push(F.id); save(); sfx("quest"); fx.push({ kind: "ring", x: F.x, y: F.y, r: 120, life: 0.6, max: 0.6, color: "#ff9a3a" }); floater(F.x, F.y - 110, "The forge roars back to life!", GOLD, 24); questEvent("collect", F.q); }
+  for (const C of V3.chests) if (!(v2st().chests || []).includes(C.id) && Math.hypot(p.x - C.x, p.y - C.y) < 70) { (v2st().chests ||= []).push(C.id); const c = Math.round(foeCoin(C.lv) * 22); p.coins += c; addItem("greater_potion", 2, true); sfx("relic"); floater(C.x, C.y - 80, `+${c} coins`, GOLD, 22); addGems(3, "Island chest"); bump("chests"); }
+  // the scouts: reach each one (and make their island safe) to send them home
+  for (const S of V3.scouts) { S.t += dt; if (quests[S.q]?.state !== "active" || v3Has(S.id)) continue; const d = Math.hypot(p.x - S.x, p.y - S.y);
+    if (d < 400) S.f = Math.sign(p.x - S.x) || 1;
+    const nest = V3.nests.find(n => n.scout === S), post = V3.posts.find(o => o.scout === S);
+    if (d < 100 && !(nest && nestLive(nest)) && !(post && post.state !== "done")) { v3Got().push(S.id); save(); sfx("quest"); floater(S.x, S.y - 110, `${S.name}: Thank you! I'll find my way back now.`, GOLD, 22); questEvent("collect", S.q); S.leave = 1; }
+    else if (d < 140 && nest && nestLive(nest) && !(S.sayT > 0)) { floater(S.x, S.y - 110, `${S.name}: It won't stop spitting them out!`, INK, 20); S.sayT = 4; }
+    if (S.sayT > 0) S.sayT -= dt; }
+  // after the lessons, the late lands keep throwing needs at you
+  if (!inSafe() && !p.dead && panel.hidden && !cine && V2.ev.race.state !== "on") { const Z = map.zoneAt(p.x, p.y), zid = Z && Z.id;
+    if (knows("seal") && ["shard", "blot", "reach"].includes(zid) && (V3.amb.nestT -= dt) <= 0) { V3.amb.nestT = 100 + Math.random() * 50;
+      if (!V3.nests.some(n => !n.q && nestLive(n) && Math.hypot(n.x - p.x, n.y - p.y) < 2000)) { const a = Math.random() * 6.28, [x, y] = openSpot([Math.round(p.x + Math.cos(a) * 380), Math.round(p.y + Math.sin(a) * 260)], 120, 70);
+        if (!chAt(x, y, 60) && !inCamp(map, x, y, 1.3)) { V3.nests = V3.nests.filter(n => n.q || nestLive(n)); V3.nests.push({ id: "amb", x, y, foe: { shard: "crystal_spider", blot: "shade", reach: "smudge" }[zid], spawnT: 1.5, kids: [], every: 5, max: 3 }); floater(x, y - 80, "The ground splits open!", INK, 22); sfx("rumble"); shake = Math.max(shake, 5); } } }
+    if (knows("wall") && ["blot", "reach"].includes(zid) && (V3.amb.herdT -= dt) <= 0) { V3.amb.herdT = 75 + Math.random() * 45; if (!V3.herds.length && !fighting()) herdAt(p.x, p.y, { n: 5, look: zid === "reach" ? "eraser" : "blot", ambient: true }); } }
+  for (const n of V3.nests) if (!n.q && nestLive(n) && Math.hypot(n.x - p.x, n.y - p.y) > 2600) n.sealed = true;
 }
-function drawInkSite(s) {
-  const x = s.x, y = s.y, done = siteDone(s), live = siteLive(s), pulse = 0.5 + 0.5 * Math.sin(clock * 3);
-  ctx.save(); ctx.lineCap = "round";
-  if (s.kind === "bridge") {
-    ctx.fillStyle = "rgba(200,70,30,.85)"; ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(x, y, 150, 34, 0, 0, 7); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = `rgba(255,190,80,${0.35 + 0.3 * pulse})`; ctx.beginPath(); ctx.ellipse(x, y, 110, 18, 0, 0, 7); ctx.fill();
-    if (done) { ctx.fillStyle = "#9a6a3a"; ctx.strokeStyle = INK; ctx.lineWidth = 2; for (let i = -6; i <= 6; i++) { ctx.fillRect(x + i * 24 - 10, y - 22, 20, 44); ctx.strokeRect(x + i * 24 - 10, y - 22, 20, 44); }
-      ctx.lineWidth = 3; line(x - 170, y - 24, x + 170, y - 24); line(x - 170, y + 24, x + 170, y + 24); }
-    else { ctx.setLineDash([10, 10]); ctx.strokeStyle = "rgba(27,27,32,.55)"; ctx.lineWidth = 2; ctx.strokeRect(x - 170, y - 24, 340, 48); ctx.setLineDash([]); }
-  } else if (s.kind === "seal") {
-    ctx.strokeStyle = done ? "rgba(106,74,176,.4)" : `rgba(170,140,255,${0.6 + 0.4 * pulse})`; ctx.lineWidth = done ? 3 : 6;
-    ctx.beginPath(); ctx.moveTo(x - 70, y + 10); ctx.lineTo(x - 30, y - 25); ctx.lineTo(x, y + 15); ctx.lineTo(x + 35, y - 20); ctx.lineTo(x + 70, y + 8); ctx.stroke();
-    if (!done) { ctx.fillStyle = `rgba(200,180,255,${0.15 + 0.15 * pulse})`; ctx.beginPath(); ctx.ellipse(x, y, 110, 50, 0, 0, 7); ctx.fill(); }
-    else { ctx.strokeStyle = INK; ctx.lineWidth = 4; ctx.beginPath(); ctx.ellipse(x, y, 105, 48, 0, 0, 7); ctx.stroke(); }
-  } else if (s.kind === "wall") {
-    const r = done ? 60 : 110 + 12 * pulse;
-    ctx.fillStyle = "rgba(27,27,32,.82)"; ctx.beginPath(); ctx.ellipse(x, y + 60, r * 1.4, r * 0.5, 0, 0, 7); ctx.fill();
-    if (done) { ctx.strokeStyle = INK; ctx.lineWidth = 6; ctx.beginPath(); for (let i = 0; i <= 8; i++) { const px = x - 160 + i * 40, py = y - (i % 2 ? 40 : 0); i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); } ctx.stroke(); }
-  } else {
-    if (!done) { ctx.fillStyle = "#ffffff"; ctx.strokeStyle = "rgba(194,90,112,.6)"; ctx.lineWidth = 2; ctx.setLineDash([8, 8]); ctx.beginPath(); ctx.ellipse(x, y, 130, 60, 0, 0, 7); ctx.fill(); ctx.stroke(); ctx.setLineDash([]); }
-    else if (s.shape === "circle") { ctx.fillStyle = "#8ab8dd"; ctx.strokeStyle = INK; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(x, y, 110, 44, 0, 0, 7); ctx.fill(); ctx.stroke(); }
-    else if (s.shape === "line") { ctx.strokeStyle = "#c8a878"; ctx.lineWidth = 30; line(x - 140, y + 20, x + 140, y - 20); ctx.strokeStyle = INK; ctx.lineWidth = 2; line(x - 140, y + 5, x + 140, y - 35); line(x - 140, y + 35, x + 140, y - 5); }
-    else { ctx.fillStyle = "#b9d6a0"; ctx.strokeStyle = INK; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x - 140, y + 30); ctx.quadraticCurveTo(x - 60, y - 80, x, y - 40); ctx.quadraticCurveTo(x + 60, y - 100, x + 140, y + 30); ctx.closePath(); ctx.fill(); ctx.stroke(); }
-  }
-  if (live && Math.hypot(player.x - x, player.y - y) < 900) {
-    ctx.font = `32px ${FONT}`; ctx.textAlign = "center"; ctx.lineWidth = 5; ctx.strokeStyle = PAPER; ctx.fillStyle = INK; const t = `Draw ${SHAPE_WORD[s.shape]} here`, ty = y - 90 - 4 * pulse;
-    ctx.strokeText(t, x, ty); ctx.fillText(t, x, ty);
-    if (s.kind === "rewrite") { ctx.strokeStyle = "rgba(194,90,112,.9)"; ctx.lineWidth = 3; const ix = x, iy = y - 120;
-      if (s.shape === "circle") { ctx.beginPath(); ctx.arc(ix, iy, 12, 0, 7); ctx.stroke(); } else if (s.shape === "line") line(ix - 16, iy, ix + 16, iy); else { ctx.beginPath(); ctx.moveTo(ix - 18, iy + 6); ctx.lineTo(ix - 6, iy - 8); ctx.lineTo(ix + 6, iy + 6); ctx.lineTo(ix + 18, iy - 8); ctx.stroke(); } }
-  }
+function drawChasm(c) {
+  const [deep, glow] = CH_LOOK[c.look], pulse = 0.5 + 0.5 * Math.sin(clock * 2 + c.cx * 0.01);
+  ctx.save(); ctx.beginPath();
+  if (c.band) { const dx = c.bx - c.ax, dy = c.by - c.ay, L = Math.hypot(dx, dy), nx = -dy / L * c.w / 2, ny = dx / L * c.w / 2; ctx.moveTo(c.ax + nx, c.ay + ny); ctx.lineTo(c.bx + nx, c.by + ny); ctx.lineTo(c.bx - nx, c.by - ny); ctx.lineTo(c.ax - nx, c.ay - ny); ctx.closePath(); }
+  else { ctx.ellipse(c.x, c.y, c.r2, c.r2 * c.ky, 0, 0, 7); ctx.moveTo(c.x + c.r1, c.y); ctx.ellipse(c.x, c.y, c.r1, c.r1 * c.ky, 0, 0, 7, true); }
+  ctx.fillStyle = deep; ctx.fill("evenodd");
+  // a glow deep down, and a hard ink edge you can read at a glance
+  ctx.clip("evenodd");
+  if (c.look === "void") { ctx.strokeStyle = "rgba(194,90,112,.18)"; ctx.lineWidth = 1; for (let i = -12; i <= 12; i++) line(c.cx + i * 40, c.cy - c.R, c.cx + i * 40, c.cy + c.R); }
+  else { ctx.fillStyle = glow; ctx.globalAlpha = 0.35 + 0.25 * pulse; if (c.band) ctx.fillRect(c.cx - c.R, c.cy - c.R, c.R * 2, c.R * 2); else { ctx.beginPath(); ctx.ellipse(c.x, c.y + 6, (c.r1 + c.r2) / 2 + 30, ((c.r1 + c.r2) / 2) * c.ky * 0.8, 0, 0, 7); ctx.lineWidth = (c.r2 - c.r1) * 0.45; ctx.strokeStyle = glow; ctx.stroke(); } ctx.globalAlpha = 1; }
+  ctx.restore(); ctx.save(); ctx.strokeStyle = c.look === "void" ? "rgba(194,90,112,.9)" : INK; ctx.lineWidth = 4; if (c.look === "void") ctx.setLineDash([14, 8]);
+  ctx.beginPath(); if (c.band) { const dx = c.bx - c.ax, dy = c.by - c.ay, L = Math.hypot(dx, dy), nx = -dy / L * c.w / 2, ny = dx / L * c.w / 2; ctx.moveTo(c.ax + nx, c.ay + ny); ctx.lineTo(c.bx + nx, c.by + ny); ctx.moveTo(c.ax - nx, c.ay - ny); ctx.lineTo(c.bx - nx, c.by - ny); }
+  else { ctx.ellipse(c.x, c.y, c.r2, c.r2 * c.ky, 0, 0, 7); ctx.moveTo(c.x + c.r1, c.y); ctx.ellipse(c.x, c.y, c.r1, c.r1 * c.ky, 0, 0, 7); }
+  ctx.stroke(); ctx.setLineDash([]);
+  // cliff faces on the far side of each drop, so it reads as a hole and not a puddle
+  if (!c.band) { ctx.fillStyle = "rgba(27,27,32,.28)"; ctx.beginPath(); ctx.ellipse(c.x, c.y - 4, c.r1, c.r1 * c.ky, 0, 0, Math.PI); ctx.ellipse(c.x, c.y + 16, c.r1, c.r1 * c.ky, 0, Math.PI, 0, true); ctx.fill(); }
+  if (c.look === "lava" && Math.random() < 0.15) fx.push({ kind: "ring", x: c.x + (Math.random() - 0.5) * c.r2 * 1.6, y: c.y + (Math.random() - 0.5) * c.r2 * c.ky * 1.4, r: 10, life: 0.5, max: 0.5, color: "#ffb04a" });
   ctx.restore();
+}
+function drawBridge(b) {
+  const dx = b.x2 - b.x1, dy = b.y2 - b.y1, L = Math.hypot(dx, dy), ux = dx / L, uy = dy / L, nx = -uy, ny = ux, grow = Math.min(1, (clock - b.t0) / 0.35), n = Math.floor(L / 22 * grow);
+  ctx.save(); ctx.lineCap = "round";
+  for (let i = 0; i <= n; i++) { const t = i * 22, x = b.x1 + ux * t, y = b.y1 + uy * t; ctx.fillStyle = i % 2 ? "#9a6a3a" : "#a87a48"; ctx.strokeStyle = INK; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(x + nx * 30 - ux * 9, y + ny * 30 - uy * 9); ctx.lineTo(x + nx * 30 + ux * 9, y + ny * 30 + uy * 9); ctx.lineTo(x - nx * 30 + ux * 9, y - ny * 30 + uy * 9); ctx.lineTo(x - nx * 30 - ux * 9, y - ny * 30 - uy * 9); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+  const e = L * grow; ctx.strokeStyle = INK; ctx.lineWidth = 4; line(b.x1 + nx * 32, b.y1 + ny * 32, b.x1 + nx * 32 + ux * e, b.y1 + ny * 32 + uy * e); line(b.x1 - nx * 32, b.y1 - ny * 32, b.x1 - nx * 32 + ux * e, b.y1 - ny * 32 + uy * e);
+  ctx.restore();
+}
+function drawWall(w) {
+  const a = Math.min(1, w.t / 1.2, (w.max - w.t) / 0.15 + 0.2); ctx.save(); ctx.globalAlpha = a; ctx.lineCap = ctx.lineJoin = "round";
+  ctx.strokeStyle = "rgba(27,27,32,.25)"; ctx.lineWidth = 26; ctx.beginPath(); w.pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y + 14) : ctx.moveTo(x, y + 14)); ctx.stroke();
+  ctx.strokeStyle = INK; ctx.lineWidth = 18; ctx.beginPath(); w.pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y - 10) : ctx.moveTo(x, y - 10)); ctx.stroke();
+  ctx.strokeStyle = "#4a4a6a"; ctx.lineWidth = 4; ctx.beginPath(); w.pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y - 18) : ctx.moveTo(x, y - 18)); ctx.stroke();
+  ctx.restore();
+}
+function drawNest(n) {
+  const x = n.x, y = n.y, live = nestLive(n), k = 1 + (n.pulse || 0), col = n.foe === "smudge" ? "#c25a70" : n.foe === "shade" ? "#6a6a8a" : "#b9a2ff", t = clock * 3;
+  ctx.save(); ctx.lineCap = ctx.lineJoin = "round"; ctx.translate(x, y); ctx.scale(1.45, 1.45); ctx.translate(-x, -y);
+  if (live) { ctx.fillStyle = col; ctx.globalAlpha = 0.18 + 0.1 * Math.sin(t); ctx.beginPath(); ctx.ellipse(x, y, 100 * k, 42 * k, 0, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
+    for (let i = 0; i < 5; i++) { const a = -Math.PI / 2 + (i - 2) * 0.35, L = 40 + 20 * Math.sin(t + i); ctx.strokeStyle = col; ctx.globalAlpha = 0.5; ctx.lineWidth = 5; line(x + (i - 2) * 14, y, x + (i - 2) * 14 + Math.cos(a) * L * 0.4, y + Math.sin(a) * L); } ctx.globalAlpha = 1; }
+  ctx.fillStyle = live ? "#1b1b20" : "rgba(27,27,32,.35)"; ctx.strokeStyle = live ? col : INK; ctx.lineWidth = live ? 4 : 2;
+  ctx.beginPath(); ctx.moveTo(x - 64, y + 4); ctx.lineTo(x - 30, y - 12); ctx.lineTo(x - 8, y + 8); ctx.lineTo(x + 20, y - 14); ctx.lineTo(x + 62, y + 2); ctx.lineTo(x + 24, y + 10); ctx.lineTo(x - 2, y + 16); ctx.lineTo(x - 34, y + 6); ctx.closePath(); ctx.fill(); ctx.stroke();
+  if (!live && n.sealed) { ctx.strokeStyle = INK; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(x, y, 80, 30, 0, 0, 7); ctx.stroke(); for (let i = -3; i <= 3; i++) line(x + i * 16, y - 10, x + i * 16 + 6, y + 12); }
+  ctx.restore();
+}
+function drawRam(H, r) {
+  const [body, eye] = RAM_LOOK[H.look], f = H.ux >= 0 ? 1 : -1, bob = Math.sin(clock * 30 + r.x * 0.1) * 3;
+  shadow(r.x, r.y, 30); ctx.save(); ctx.translate(r.x, r.y - 26 + bob); ctx.scale(f, 1);
+  ctx.fillStyle = body; ctx.strokeStyle = INK; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.ellipse(0, 0, 34, 22, 0, 0, 7); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.ellipse(28, 4, 16, 13, 0, 0, 7); ctx.fill(); ctx.stroke();
+  ctx.strokeStyle = eye; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(34, -6); ctx.quadraticCurveTo(46, -18, 40, -26); ctx.stroke();
+  ctx.fillStyle = eye; ctx.beginPath(); ctx.arc(32, 0, 3, 0, 7); ctx.fill();
+  ctx.strokeStyle = INK; ctx.lineWidth = 3; for (const lx of [-20, -6, 10, 20]) line(lx, 18, lx + Math.sin(clock * 30 + lx) * 8, 30);
+  ctx.restore();
+}
+function drawHerdWarn(H) { // the streaks on the ground show the way they'll run
+  const k = Math.min(1, H.t / H.warn), a = H.t < H.warn ? 0.35 + 0.35 * Math.sin(clock * 16) : 0.15; ctx.save(); ctx.strokeStyle = `rgba(184,50,42,${a})`; ctx.lineWidth = 10; ctx.setLineDash([26, 18]);
+  for (const r of H.rams) if (r.alive) line(r.x, r.y, r.x + H.ux * 1600 * k, r.y + H.uy * 1600 * k); ctx.setLineDash([]); ctx.restore();
+}
+function drawPost(P) {
+  if (P.look === "scout") return; const lit = P.hp > 0 || P.state !== "on"; ctx.save(); shadow(P.x, P.y, 20);
+  ctx.strokeStyle = INK; ctx.lineWidth = 5; line(P.x + (P.hitT > 0 ? Math.sin(clock * 60) * 4 : 0), P.y, P.x, P.y - 110);
+  ctx.fillStyle = lit ? `rgba(255,214,110,${0.7 + 0.2 * Math.sin(clock * 5)})` : "#555"; ctx.lineWidth = 3; ctx.beginPath(); ctx.rect(P.x - 14, P.y - 140, 28, 30); ctx.fill(); ctx.stroke();
+  if (P.state === "on") for (let i = 0; i < 3; i++) { ctx.fillStyle = i < P.hp ? GOLD : "rgba(27,27,32,.25)"; ctx.beginPath(); ctx.arc(P.x - 18 + i * 18, P.y - 160, 6, 0, 7); ctx.fill(); }
+  ctx.restore();
+}
+function drawForge(F) {
+  const lit = v3Has(F.id) || quests[F.q]?.state === "done"; ctx.save(); shadow(F.x, F.y, 30);
+  ctx.fillStyle = "#6a6a70"; ctx.strokeStyle = INK; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.rect(F.x - 36, F.y - 46, 72, 46); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = lit ? `rgba(255,${150 + 40 * Math.sin(clock * 8)},60,.95)` : "rgba(60,40,30,.9)"; ctx.beginPath(); ctx.rect(F.x - 20, F.y - 34, 40, 22); ctx.fill();
+  if (!lit) { ctx.fillStyle = "rgba(120,120,120,.35)"; for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.arc(F.x + Math.sin(clock + i) * 8, F.y - 60 - ((clock * 20 + i * 18) % 50), 8 + i * 2, 0, 7); ctx.fill(); } }
+  ctx.restore();
+}
+function drawChest(C) {
+  const open = (v2st().chests || []).includes(C.id); ctx.save(); shadow(C.x, C.y, 26); ctx.fillStyle = "#9a6a3a"; ctx.strokeStyle = INK; ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.rect(C.x - 26, C.y - 32, 52, 32); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = open ? "#5a3d22" : "#a87a48"; ctx.beginPath(); open ? ctx.rect(C.x - 26, C.y - 52, 52, 14) : ctx.rect(C.x - 28, C.y - 44, 56, 14); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = GOLD; ctx.fillRect(C.x - 4, C.y - 34, 8, 10);
+  if (!open && Math.sin(clock * 3 + C.x) > 0.9) { ctx.strokeStyle = GOLD; ctx.lineWidth = 2; line(C.x + 20, C.y - 64, C.x + 20, C.y - 48); line(C.x + 12, C.y - 56, C.x + 28, C.y - 56); }
+  ctx.restore();
+}
+function v3Draw(items, inView) {
+  if (map.id !== "world") return;
+  for (const c of V3.ch) if (c.on !== false && inView(c.cx, c.cy, c.R)) items.push([-0.5, () => drawChasm(c)]);
+  for (const b of V3.br) if (inView((b.x1 + b.x2) / 2, (b.y1 + b.y2) / 2, Math.hypot(b.x2 - b.x1, b.y2 - b.y1) / 2 + 40)) items.push([-0.4, () => drawBridge(b)]);
+  for (const n of V3.nests) if ((nestLive(n) || n.sealed && n.q) && inView(n.x, n.y, 120) && (!n.q || quests[n.q])) items.push([n.y - 30, () => drawNest(n)]);
+  for (const F of V3.forges) if (inView(F.x, F.y, 80)) items.push([F.y, () => drawForge(F)]);
+  for (const C of V3.chests) if (inView(C.x, C.y, 80)) items.push([C.y, () => drawChest(C)]);
+  for (const P of V3.posts) if (quests[P.q] && inView(P.x, P.y, 180)) items.push([P.y, () => drawPost(P)]);
+  for (const S of V3.scouts) if (quests[S.q]?.state === "active" && !v3Has(S.id) && inView(S.x, S.y, 80)) items.push([S.y, () => drawFolk(S)]);
+  for (const w of V3.walls) items.push([w.cy + 10, () => drawWall(w)]);
+  for (const H of V3.herds) { items.push([-0.3, () => drawHerdWarn(H)]); if (H.t >= H.warn) for (const r of H.rams) if (r.alive && inView(r.x, r.y, 60)) items.push([r.y, () => drawRam(H, r)]); }
 }
 
 // ---------- 2. The story: the Eraser King's Herald ----------
@@ -10346,7 +10592,17 @@ QUESTS.push({ id: "ev_shard", giver: "lumen", title: "The Singing Storm", where:
   for (let i = 1; i <= 12; i++) { const [ax, ay] = pts[i - 1], base = Math.atan2(goal[1] - ay, goal[0] - ax) + Math.sin(i * 1.7) * 0.9; let pt = null;
     for (const da of [0, 0.35, -0.35, 0.7, -0.7, 1.05, -1.05, 1.4, -1.4]) for (const L of [420, 330, 250]) { if (pt) break; const bx = Math.round(ax + Math.cos(base + da) * L), by = Math.round(ay + Math.sin(base + da) * L); if (!inCamp(W, bx, by, 1.8) && clear(ax, ay, bx, by)) pt = [bx, by]; }
     pts.push(pt || qxClear(Math.round(ax + Math.cos(base) * 300), Math.round(ay + Math.sin(base) * 300))); }
-  V2.ev.race = { pts, q: "st4", time: 40, state: "wait" }; }
+  // v143 (Lee: "looks very easy and doesn't seem like there's much risk"): two gaps open across the way and you bridge them on the run,
+  // herds of erasers cut across the path, and the white stays right on your heels the whole way
+  const R = { pts, q: "st4", state: "wait", bands: [], herdRings: [5, 9], cum: [0] };
+  for (let i = 1; i < pts.length; i++) R.cum.push(R.cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  // each gap cuts across one stretch only: it misses every ring, every other stretch, the other chasms and the camps
+  const bandOk = c => pts.every(p => !chIn(c, p[0], p[1], 85)) && pts.every((p, j) => j === 0 || j - 1 === c.seg || [...Array(16)].every((_, t) => !chIn(c, pts[j - 1][0] + (p[0] - pts[j - 1][0]) * t / 15, pts[j - 1][1] + (p[1] - pts[j - 1][1]) * t / 15, 40)))
+    && [...Array(17)].every((_, t) => { const x = c.ax + (c.bx - c.ax) * t / 16, y = c.ay + (c.by - c.ay) * t / 16; return !inCamp(W, x, y, 1.3) && !V3.ch.some(o => chNear(o, x, y, 160) && (chIn(o, x, y, 100) || Math.hypot(x - o.cx, (y - o.cy) / (o.ky || 1)) < (o.r1 || 0))); });
+  for (let i = 2; i < pts.length - 1 && R.bands.length < 2; i++) { if (R.bands.length && i < R.bands[0].seg + 3) continue; const [ax, ay] = pts[i], [bx, by] = pts[i + 1], L = Math.hypot(bx - ax, by - ay); if (L < 300) continue;
+    for (const half of [700, 560, 440]) { const mx = (ax + bx) / 2, my = (ay + by) / 2, nx = -(by - ay) / L, ny = (bx - ax) / L, c = { id: `race${i}`, seg: i, band: true, ax: mx + nx * half, ay: my + ny * half, bx: mx - nx * half, by: my - ny * half, w: 200, look: "tear", temp: true };
+      if (bandOk(c)) { c.on = false; R.bands.push(addChasm(c)); break; } } }
+  V2.ev.race = R; }
 function stormTick(dt) {
   const E = V2.ev.storm, on = quests[E.q]?.state === "active" || V2.replay === "storm";
   if (!on || map.id !== "world") { if (E.state === "on") E.state = "wait"; return; }
@@ -10366,26 +10622,50 @@ function stormTick(dt) {
   if (E.got >= E.need) { E.state = "wait"; const sec = Math.round(clock - E.t0); banner("The storm is tuned!", `You caught them all in ${sec} seconds`); v2Record("storm", sec, true); v2Count("storm", sec);
     if (V2.replay === "storm") { V2.replay = null; addGems(5, "The Singing Storm again"); } else questEvent("collect", "ev_storm"); }
 }
+const heroFoot = () => 250 * (cls() === "hunter" ? 1.1 : 1) * (buffOn("feather") ? 1.2 : 1);
+function raceOff(R) { for (const c of R.bands) c.on = false; V3.br = V3.br.filter(b => !b.temp); V3.herds = V3.herds.filter(H => !H.race); }
+function raceProg(R) { const i = Math.min(R.pts.length - 2, R.next - 1), [ax, ay] = R.pts[i], [bx, by] = R.pts[i + 1], t = Math.max(0, Math.min(1, segT(ax, ay, bx, by, player.x, player.y))); return R.cum[i] + t * (R.cum[i + 1] - R.cum[i]); }
 function raceTick(dt) {
   const R = V2.ev.race, on = quests[R.q]?.state === "active" && !(quests[R.q].n >= 1) || V2.replay === "race";
-  if (!on || map.id !== "world") { if (R.state === "on") R.state = "wait"; return; }
+  if (!on || map.id !== "world") { if (R.state === "on" || R.state === "count") { R.state = "wait"; raceOff(R); } return; }
   const P0 = R.pts[0], d0 = Math.hypot(player.x - P0[0], player.y - P0[1]);
-  if (R.state === "wait") { if (d0 < 160 && !player.dead && panel.hidden) { R.state = "count"; R.c = 3; banner("Outrun the Edge", "Run through every ring before the white catches you. 3..."); } return; }
-  if (R.state === "count") { const c0 = Math.ceil(R.c); R.c -= dt; if (R.c <= 0) { R.state = "on"; R.next = 1; R.t0 = clock; R.edge = 0; banner("Go!", ""); sfx("level"); } else if (Math.ceil(R.c) !== c0) banner("Outrun the Edge", `${Math.ceil(R.c)}...`); return; }
+  if (R.state === "wait") { if (d0 < 160 && !player.dead && panel.hidden) { R.state = "count"; R.c = 3; if (player.mounted) player.mounted = false; banner("Outrun the Edge", "Run through every ring. Don't let the white catch you. 3..."); } return; }
+  if (R.state === "count") for (const f of map.foes) if (!f.d.boss && Math.abs(f.x - player.x) < 900 && Math.abs(f.y - player.y) < 900 && (f.aggro || f.state === "chase")) { f.aggro = false; f.state = "idle"; }
+  if (R.state === "count") { const c0 = Math.ceil(R.c); R.c -= dt; if (R.c <= 0) { R.state = "on"; R.next = 1; R.t0 = clock; R.edge = 0; R.gap = 999; R.beat = 0; for (const c of R.bands) c.on = true; banner("Go!", "Your mount won't go near the white. Run!"); sfx("level"); } else if (Math.ceil(R.c) !== c0) banner("Outrun the Edge", `${Math.ceil(R.c)}...`); return; }
   if (R.state !== "on") return;
+  if (player.mounted) player.mounted = false;
+  // the white has every living thing in the Reach frozen in fear, so the race is you, the gaps, the herds and the edge
+  for (const f of map.foes) if (!f.d.boss && Math.abs(f.x - player.x) < 900 && Math.abs(f.y - player.y) < 900) { if (f.aggro || f.state === "chase") { f.aggro = false; f.state = "idle"; } f.shotCd = Math.max(f.shotCd || 0, 1); }
   const el = clock - R.t0, N = R.pts[R.next];
   if (Math.hypot(player.x - N[0], player.y - N[1]) < 110) { sfx("coin"); fx.push({ kind: "ring", x: N[0], y: N[1], r: 110, life: 0.4, max: 0.4, color: GOLD }); R.next++;
-    if (R.next >= R.pts.length) { R.state = "wait"; const sec = Math.round(el); banner("You beat the edge!", `${sec} seconds`); v2Record("race", sec, true); v2Count("race", sec);
+    if (R.next >= R.pts.length) { R.state = "wait"; raceOff(R); const sec = Math.round(el); banner("You beat the edge!", `${sec} seconds`); v2Record("race", sec, true); v2Count("race", sec);
       if (V2.replay === "race") { V2.replay = null; addGems(5, "Outrun the Edge again"); }
       else { const S = V2.story.st4, at = R.pts[R.pts.length - 1]; V2.folk = { x: at[0] + 130, y: at[1] - 20, t: 0, f: -1, look: HERALD_LOOK, name: "Erasmus" };
         playScene(S, S.scene, S.choice, k => { v2st().story4 = k; save(); playScene(S, S.after[k], null, () => { heraldLeave(); questEvent("collect", "ev_race"); }); }); }
-      return; } }
-  // the edge follows the rings, a little slower than a running hero; riding gives you room to breathe
-  if (el > 3) R.edge += dt * (222 + 1.6 * el);
-  let rem = R.edge, ex = R.pts[0][0], ey = R.pts[0][1];
-  for (let i = 1; i < R.pts.length && rem > 0; i++) { const [ax, ay] = R.pts[i - 1], [bx, by] = R.pts[i], L = Math.hypot(bx - ax, by - ay); if (rem >= L) { rem -= L; ex = bx; ey = by; } else { ex = ax + (bx - ax) * rem / L; ey = ay + (by - ay) * rem / L; rem = 0; } }
-  R.ex = ex; R.ey = ey;
-  if (el > 3 && Math.hypot(player.x - ex, player.y - ey) < 90 || player.dead || el > R.time + 20) { R.state = "wait"; banner("The edge caught you!", "Walk back to the first ring to try again"); shake = Math.max(shake, 8); sfx("hurt"); }
+      return; }
+    // a herd of erasers cuts across the next stretch
+    if (R.herdRings.includes(R.next)) { const [ax, ay] = R.pts[R.next - 1], [bx, by] = R.pts[R.next], tx = ax + (bx - ax) * 0.5, ty = ay + (by - ay) * 0.5, a = Math.atan2(by - ay, bx - ax);
+      const H = herdAt(tx, ty, { n: 6, look: "eraser", ang: a + Math.PI / 2 * (R.next % 2 ? 1 : -1), warn: 1.3, speed: 640, dmg: 0.18 }); if (H) H.race = true; } }
+  // the white follows the path of the rings. Far behind, it races to catch up; close behind, it runs a hair slower than you,
+  // so any stop, any wrong turn, any stampede you walk into, and it has you
+  const prog = raceProg(R); R.gap = prog - R.edge;
+  if (el > 1.5) R.edge += dt * heroFoot() * (R.gap > 340 ? 1.6 : R.gap > 200 ? 1.1 : 0.97);
+  let rem = R.edge, ex = R.pts[0][0], ey = R.pts[0][1], tx = 1, ty = 0;
+  for (let i = 1; i < R.pts.length; i++) { const [ax, ay] = R.pts[i - 1], [bx, by] = R.pts[i], L = Math.hypot(bx - ax, by - ay); tx = (bx - ax) / L; ty = (by - ay) / L; if (rem >= L && i < R.pts.length - 1) { rem -= L; continue; } ex = ax + tx * Math.min(rem, L); ey = ay + ty * Math.min(rem, L); break; }
+  R.ex = ex; R.ey = ey; R.tx = R.tx == null ? tx : R.tx + (tx - R.tx) * Math.min(1, dt * 2); R.ty = R.ty == null ? ty : R.ty + (ty - R.ty) * Math.min(1, dt * 2);
+  if (R.gap < 300 && (R.beat -= dt) <= 0) { R.beat = 0.2 + R.gap / 700; sfx("rumble"); shake = Math.max(shake, 2.5); }
+  if (el > 1.5 && R.gap < 25 || player.dead || el > 120) { R.state = "wait"; raceOff(R);
+    if (!player.dead) { const dmg = Math.round(stats().maxHp * 0.35); player.hp = Math.max(1, player.hp - dmg); floater(player.x, player.y - 80, `-${dmg}`, BLOOD, 26); }
+    banner("The white caught you!", "It tore a page out of you. Walk back to the first ring to try again"); shake = Math.max(shake, 12); sfx("hurt"); }
+}
+function drawEdge(R) { // everything behind the edge is erased: blank paper, a torn pink front, eraser crumbs flying
+  const nx = -R.ty, ny = R.tx, W = 1800, B = 3000, x = R.ex, y = R.ey; ctx.save();
+  ctx.beginPath(); ctx.moveTo(x + nx * W - R.tx * B, y + ny * W - R.ty * B);
+  for (let i = 0; i <= 36; i++) { const s = W - i * W * 2 / 36, j = 26 * Math.sin(i * 2.3 + clock * 7) + 14 * Math.sin(i * 5.1 - clock * 11); ctx.lineTo(x + nx * s + R.tx * j, y + ny * s + R.ty * j); }
+  ctx.lineTo(x - nx * W - R.tx * B, y - ny * W - R.ty * B); ctx.closePath();
+  ctx.fillStyle = "rgba(255,255,255,.96)"; ctx.fill(); ctx.strokeStyle = "rgba(194,90,112,.95)"; ctx.lineWidth = 7; ctx.stroke();
+  ctx.fillStyle = "rgba(240,184,196,.9)"; for (let i = 0; i < 26; i++) { const s = ((i * 137 + clock * 300) % (W * 2)) - W, f = ((clock * 2 + i * 0.37) % 1); ctx.beginPath(); ctx.arc(x + nx * s + R.tx * (20 + f * 120), y + ny * s + R.ty * (20 + f * 120) - f * 60, 5 + (i % 3) * 2, 0, 7); ctx.fill(); }
+  ctx.restore();
 }
 function drawEvents(items, inView) {
   const E = V2.ev.storm; if (E.state === "on") for (const s of E.drops) if (inView(s.x, s.y, 40)) items.push([s.y, () => { const b = Math.sin(clock * 6 + s.x) * 3; shadow(s.x, s.y, 12);
@@ -10395,16 +10675,15 @@ function drawEvents(items, inView) {
   if (on) R.pts.forEach((p, i) => { if ((R.state === "on" ? i >= R.next : i === 0) && inView(p[0], p[1], 120)) items.push([p[1] - 1, () => {
     ctx.strokeStyle = i === (R.next || 0) || R.state !== "on" ? GOLD : "rgba(201,154,23,.45)"; ctx.lineWidth = 5; ctx.beginPath(); ctx.ellipse(p[0], p[1], 100, 40, 0, 0, 7); ctx.stroke();
     if (R.state !== "on") { ctx.font = `16px ${FONT}`; ctx.textAlign = "center"; ctx.fillStyle = INK; ctx.fillText("Start: Outrun the Edge", p[0], p[1] - 60); } }]); });
-  if (R.state === "on" && R.edge > 0 && inView(R.ex, R.ey, 300)) items.push([R.ey, () => { ctx.fillStyle = "rgba(255,255,255,.9)"; ctx.strokeStyle = "rgba(194,90,112,.8)"; ctx.lineWidth = 4;
-    ctx.beginPath(); ctx.ellipse(R.ex, R.ey, 160 + 10 * Math.sin(clock * 9), 70, 0, 0, 7); ctx.fill(); ctx.stroke(); }]);
+  if (R.state === "on" && R.ex != null) items.push([1e9, () => drawEdge(R)]);
   const hud = eventHud(); if (hud) items.push([player.y + 1, () => { ctx.font = `30px ${FONT}`; ctx.textAlign = "center"; ctx.lineWidth = 4; ctx.strokeStyle = PAPER; ctx.fillStyle = INK; ctx.strokeText(hud, player.x, player.y - 120); ctx.fillText(hud, player.x, player.y - 120); }]);
   if (V2.folk && inView(V2.folk.x, V2.folk.y, 80)) items.push([V2.folk.y, () => drawFolk(V2.folk)]);
-  for (const s of V2.sites) if ((siteLive(s) || siteDone(s)) && inView(s.x, s.y, 260)) items.push([s.y - 140, () => drawInkSite(s)]);
+  v3Draw(items, inView);
 }
 // the race and the storm show their clocks on the banner line
 function eventHud() {
   const R = V2.ev.race, E = V2.ev.storm;
-  if (R.state === "on") return `Rings ${R.next - 1} of ${R.pts.length - 1}   ${Math.max(0, Math.ceil(R.time - (clock - R.t0)))}s`;
+  if (R.state === "on") return `Rings ${R.next - 1} of ${R.pts.length - 1}${R.gap < 220 ? "   Run!" : ""}`;
   if (E.state === "on") return `Shards ${E.got} of ${E.need}   ${Math.ceil(E.t)}s`;
   return "";
 }
@@ -10469,7 +10748,7 @@ function v2Kill(f) {
 }
 
 // ---------- every frame ----------
-function v2Tick(dt) { inkSitesTick(dt); storyTick(dt); stormTick(dt); raceTick(dt);
+function v2Tick(dt) { v3Tick(dt); storyTick(dt); stormTick(dt); raceTick(dt);
   // the Longest Night: night falls over the Blotlands while the lantern fight is on
   const W = wagon, D = W && QX.defend.find(d => d.q === W.q); if (D && D.night) { if (W.state === "fight") { if (nightForce !== true) { V2.nightWas = nightForce; nightForce = true; } } else if (V2.nightWas !== undefined) { nightForce = V2.nightWas; V2.nightWas = undefined; } }
   for (const f of map.foes) if (f.type === "eraserking" && f.aggro && !f.t0) f.t0 = clock;
@@ -10477,7 +10756,7 @@ function v2Tick(dt) { inkSitesTick(dt); storyTick(dt); stormTick(dt); raceTick(d
 for (const id of ["st3", "st4"]) { const q = QUESTS.find(q => q.id === id), at = STORY_MARK[id](); q.mark = at; q.where = zWhere(V2.story[id].zone, at); }
 
 // ---------- tester: jump straight to each new thing (Lee: so I don't have to replay the whole game) ----------
-const V2_JUMPS = [["ink_ember", "Ink bridges (31)"], ["ink_shard", "Ink seals (36)"], ["ink_blot", "Ink walls (41)"], ["ink_reach", "Rewrite (46)"],
+const V2_JUMPS = [["ink_ember", "Ink bridges (31)"], ["ink_shard", "Ink seals (36)"], ["ink_blot", "Ink walls (41)"], ["ink_reach", "Lost scouts (46)"],
   ["st1", "Story 1 (30)"], ["st2", "Story 2 (35)"], ["st3", "Longest Night (40)"], ["st4", "Outrun the Edge (45)"], ["st5", "Herald falls (47)"],
   ["ev_ember", "Dragonfall (33)"], ["ev_shard", "Singing Storm (38)"], ["pyrax", "World boss (35)"], ["board", "Legend's Board (50)"], ["deep", "Deep Rift 5 (50)"]];
 function v2Jump(k) {
@@ -10488,8 +10767,12 @@ function v2Jump(k) {
   player.hp = stats().maxHp; player.inkCd = 0; if (!player.tut.includes("ink")) player.tut.push("ink");
   const act = id => { quests[id] = { state: "active", n: 0, at: Date.now() }; }, done = id => { quests[id] = { state: "done", n: 0, at: Date.now() }; };
   let at = null;
-  if (k.startsWith("ink_")) { act(k); v2st().inkDone = v2st().inkDone.filter(id => !id.startsWith(k)); const s = V2.sites.find(s => s.q === k); at = [s.x, s.y + 260]; }
-  else if (k.startsWith("st")) { const n = +k.slice(2); for (let i = 1; i < n; i++) done("st" + i); act(k); if (n === 5) v2st().story4 = v2st().story4 || "back";
+  if (k.startsWith("ink_")) { act(k); const Q = INKQ.find(q => q.id === k), order = ["bridge", "seal", "wall"], qi = Q.kind === "all" ? 3 : order.indexOf(Q.kind);
+    v2st().ink3 = v3Got().filter(id => !id.startsWith(k)); order.forEach((o, i) => { if (i < qi) v3L()[o] = 1; else delete v3L()[o]; });
+    for (const o of [...V3.nests, ...V3.posts]) if (o.q === k) { o.sealed = false; o.state = "wait"; o.cool = 0; }
+    const ids = k === "ink_ember" ? ["forge0", "forge1", "forge2"] : k === "ink_reach" ? ["scout0", "scout1", "scout2"] : []; V3.br = V3.br.filter(b => !b.c.some(c => ids.includes(c))); v2st().br = V3.br.filter(o => !o.temp).map(o => [o.c.join("|"), o.x1, o.y1, o.x2, o.y2]);
+    const m = QUESTS.find(q => q.id === k).mark, c = V3.ch.find(c => !c.band && c.x === m[0] && c.y === m[1]); at = c ? [c.x, c.y + c.r2 * c.ky + 150] : [m[0], m[1] + 260]; }
+  else if (k.startsWith("st")) { const n = +k.slice(2); if (n >= 4) Object.assign(v3L(), { bridge: 1, seal: 1, wall: 1 }); for (let i = 1; i < n; i++) done("st" + i); act(k); if (n === 5) v2st().story4 = v2st().story4 || "back";
     at = n <= 2 ? [V2.story[k].spot[0], V2.story[k].spot[1] + 300] : n === 3 ? QX.defend.find(d => d.q === "st3").at.map((v, i) => v + (i ? 520 : 0)) : n === 4 ? [V2.ev.race.pts[0][0], V2.ev.race.pts[0][1] + 120] : (() => { const sp = MAPS.world.spawners.find(s => s.foe === "erasmus"); return [sp.x, sp.y + 520]; })();
     if (n === 3 && wagon) wagon = null; }
   else if (k === "ev_ember") { act(k); if (wagon) wagon = null; const a = QX.defend.find(d => d.q === k).at; at = [a[0], a[1] + 520]; }
