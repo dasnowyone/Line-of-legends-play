@@ -797,7 +797,7 @@ const COATS = { midnight: ["Midnight", "#23232e", 150], snow: ["Snowmane", "#f4f
   // Lee: a coin sink for heroes past level 40, who otherwise end with millions and nothing to buy (playtest: 4-10 million at the end)
   obsidian: ["Obsidian", "#17141c", 0, 500000, 40], violet: ["Royal Violet", "#5b3a8c", 0, 1500000, 45], starlight: ["Starlight", "#cfdcff", 0, 4000000, 50] };
 for (const [k, [name, , gems, coins, lvl]] of Object.entries(COATS)) ITEMS["coat_" + k] = { name: `${name} Coat`, coat: k, gems, price: coins || 0, lvl, desc: coins ? `A legend's steed coat, bought with coins. Cosmetic only, works on any steed you ride` : "A steed coat. Cosmetic only, works on any steed you ride" };
-const bestSteed = () => (player.steeds || []).reduce((b, id) => (!b || STEEDS[id].spd > STEEDS[b].spd ? id : b), null);
+const bestSteed = () => player.st && player.st.steedPick && (player.steeds || []).includes(player.st.steedPick) ? player.st.steedPick : (player.steeds || []).reduce((b, id) => (!b || STEEDS[id].spd > STEEDS[b].spd ? id : b), null);
 const BP_CHANCE = 0.001, BP_BOSS_CHANCE = 0.05, BP_ELITE_CHANCE = 0.04;
 const ARMOR_SLOTS = ["head", "body", "hands", "feet"];
 // Class gear helpers. canWear: no tag, or your class. forCls: the same piece in another class's line
@@ -5853,7 +5853,7 @@ function showStore() {
 const SHOP_TABS = [["mount", "Steeds"], ["coat", "Coats"], ["weapon", "Weapons"], ["head", "Head"], ["body", "Body"], ["hands", "Hands"], ["feet", "Feet"], ["use", "Potions"], ["dye", "Dyes"], ["recipe", "Patterns"], ["sell", "Sell"], ["forge", "Forge"]];
 const shopCat = id => ITEMS[id].slot || (ITEMS[id].scroll ? "recipe" : ITEMS[id].dye ? "dye" : ITEMS[id].mount ? "mount" : ITEMS[id].coat ? "coat" : "use");
 let shopTab = {};
-const GAME_VER = 144; // shown in the Bag so Lee can tell which version the phone has
+const GAME_VER = 145; // shown in the Bag so Lee can tell which version the phone has
 // Sell all (Lee): every spare gear piece in the bag; never worn gear, quest items, materials or blueprints
 let sellAllAsk = false;
 const sellGear = () => Object.entries(player.bag).filter(([id, c]) => c > 0 && ITEMS[id].slot && !ITEMS[id].quest && !questKeeps(id));
@@ -7019,8 +7019,8 @@ addEventListener("pointerdown", ev => { if (skPick && !skillcol.contains(ev.targ
 function showMore() {
   const items = Object.keys(player.bag).filter(id => player.bag[id] > 0 && barItem(id));
   openPanel(`<h2>More</h2><div class="list">${items.map(id => `<div class="item"><div>${ITEMS[id].name}${player.bag[id] > 1 ? ` x${player.bag[id]}` : ""}<small>${descOf(id)}</small></div><button type="button" data-act="use" data-arg="${id}">${POTIONS.includes(id) ? "Drink" : "Use"}</button></div>`).join("") || '<p class="soft">No potions, stew or relics in your bag right now.</p>'}</div>
-    <div class="row">${bestSteed() ? `<button type="button" data-act="ride">${player.mounted ? "Walk" : "Ride"}</button>` : ""}<button type="button" data-act="map">Map</button><button type="button" data-act="pets">Pets</button><button type="button" data-act="journal">Journal</button><button type="button" data-act="sound">Sound ${soundOn ? "on" : "off"}</button><button data-act="close" type="button">Close</button></div>`,
-    { sound: () => { btnSound.click(); showMore(); }, use: id => { ITEMS[id].mana ? drinkMana(id) : POTIONS.includes(id) ? drinkPotion(id) : useRelic(id); closePanel(); }, ride: () => { closePanel(); btnRide.click(); }, map: () => { closePanel(); showMap(); }, pets: () => showPets(), journal: () => showJournal() });
+    <div class="row">${bestSteed() ? `<button type="button" data-act="ride">${player.mounted ? "Walk" : "Ride"}</button>` : ""}<button type="button" data-act="map">Map</button><button type="button" data-act="pets">Pets</button><button type="button" data-act="journal">Journal</button>${player.level >= 30 && player.cls ? `<button type="button" data-act="spec">${player.st && player.st.spec ? "Spec" : "Choose spec"}</button>` : ""}<button type="button" data-act="sound">Sound ${soundOn ? "on" : "off"}</button><button data-act="close" type="button">Close</button></div>`,
+    { sound: () => { btnSound.click(); showMore(); }, use: id => { ITEMS[id].mana ? drinkMana(id) : POTIONS.includes(id) ? drinkPotion(id) : useRelic(id); closePanel(); }, ride: () => { closePanel(); btnRide.click(); }, map: () => { closePanel(); showMap(); }, pets: () => showPets(), spec: () => showSpecPick(), journal: () => showJournal() });
 }
 const sideways = () => !desk && innerWidth > innerHeight && innerHeight <= 520;
 { const fit = () => document.body.style.setProperty("--padk", desk ? 1 : (sideways() ? Math.min(1, innerHeight / 440) : Math.max(0.78, Math.min(1, innerHeight / 820, innerWidth / 430))).toFixed(3)); fit(); addEventListener("resize", fit); }
@@ -7140,7 +7140,7 @@ const testTap = () => {
 // Also in the Bag: the version number is a Tester button in TestFlight and on the play site
 function openTester() {
   openPanel(`<h2>Tester tools</h2><p class="soft">For testing the game. This changes your hero.</p>
-    <div class="list"><div class="item"><div>New in versions 142 to 144<small>Jumps to each new thing at its level, in the best shop gear, with its quest started</small></div><div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">${V2_JUMPS.map(([k, l]) => `<button type="button" data-act="v2" data-arg="${k}">${l}</button>`).join("")}</div></div>
+    <div class="list"><div class="item"><div>New in versions 142 to 145<small>Jumps to each new thing at its level, in the best shop gear, with its quest started</small></div><div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">${V2_JUMPS.map(([k, l]) => `<button type="button" data-act="v2" data-arg="${k}">${l}</button>`).join("")}</div></div>
       <div class="item"><div>Jump to level 7<small>One kill away from level 8, to see the Drowned Temple rise</small></div><button type="button" data-act="lv7">Go</button></div>
       <div class="item"><div>Watch a dungeon appear<small>Puts you one kill below its level, in the best gear for that level, next to where it appears</small></div><div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">${[["hollow", "Hollow 12"], ...DGL.map(g => [g.id, `${g.name.replace(/^The /, "").split(" ")[0]} ${g.lv}`])].map(([id, l]) => `<button type="button" data-act="pre" data-arg="${id}">${l}</button>`).join("")}</div></div>
       <div class="item"><div>Open the Inkstone Keep raid<small>Level 50, best gear, all seven stones, 10 greater potions, at the Keep's gate</small></div><button type="button" data-act="keep">Go</button></div>
@@ -7322,7 +7322,7 @@ function update(dt) {
     } else p.moving = false;
     if (clock - p.lastHurt > 8) p.hp = Math.min(s.maxHp, p.hp + s.maxHp * 0.02 * dt);
     // Doors
-    for (const d of map.doors) if (!(d.needsRisen && !temple.risen) && !(d.needs && !DG[d.needs].risen) && !(d.needsKeep && !keepOpen()) && p.x > d.x - 6 && p.x < d.x + d.w + 6 && p.y > d.y - 6 && p.y < d.y + d.h + 14) { const T = MAPS[d.to]; goTo(d.to, d.tx ?? T.IN[0], d.ty ?? T.IN[1]); return; }
+    for (const d of map.doors) if (!(d.needsRisen && !temple.risen) && !(d.needs && !DG[d.needs].risen) && !(d.needsKeep && !keepOpen()) && !(d.ok && !d.ok()) && p.x > d.x - 6 && p.x < d.x + d.w + 6 && p.y > d.y - 6 && p.y < d.y + d.h + 14) { const T = MAPS[d.to]; goTo(d.to, d.tx ?? T.IN[0], d.ty ?? T.IN[1]); return; }
   }
 
   const z = map.zoneAt(p.x, p.y);
@@ -9356,7 +9356,7 @@ function drawPlayer() {
   ctx.globalAlpha = p.dodgeT > 0 || (p.graceT > 0 && clock * 8 % 2 < 1) ? 0.45 : 1;
   if (p.ride) drawCartPlayer(p);
   else if (map.vehicle) drawVehiclePlayer(p);
-  else if (riding()) { drawHorse(p.x, p.y, p.facing, p.moving, steedColor()); stickFigure(p.x - p.facing * 2, p.y - 30, { ...heroLook(), moving: false, ride: true }); }
+  else if (riding()) { drawSteedGlow(p.x, p.y); drawHorse(p.x, p.y, p.facing, p.moving, steedColor()); stickFigure(p.x - p.facing * 2, p.y - 30, { ...heroLook(), moving: false, ride: true }); }
   else stickFigure(p.x, p.y, heroLook());
   ctx.globalAlpha = 1;
   if (p.skillT > 0) { ctx.strokeStyle = `rgba(27,27,32,${p.skillT * 2})`; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(p.x, p.y - 30, 60, clock * 20, clock * 20 + 4); ctx.stroke(); }
@@ -10749,7 +10749,7 @@ function drawEvents(items, inView) {
   if (R.state === "on" && R.ex != null) items.push([1e9, () => drawEdge(R)]);
   const hud = eventHud(); if (hud) items.push([player.y + 1, () => { ctx.font = `30px ${FONT}`; ctx.textAlign = "center"; ctx.lineWidth = 4; ctx.strokeStyle = PAPER; ctx.fillStyle = INK; ctx.strokeText(hud, player.x, player.y - 120); ctx.fillText(hud, player.x, player.y - 120); }]);
   if (V2.folk && inView(V2.folk.x, V2.folk.y, 80)) items.push([V2.folk.y, () => drawFolk(V2.folk)]);
-  v3Draw(items, inView); v4Draw(items, inView); drawPenMark(items, inView); drawWisps(items, inView); drawCues(items, inView);
+  v3Draw(items, inView); v4Draw(items, inView); drawPenMark(items, inView); drawWisps(items, inView); drawCues(items, inView); drawCitGate(items, inView);
 }
 // the race and the storm show their clocks on the banner line
 function eventHud() {
@@ -10820,7 +10820,7 @@ function v2Kill(f) {
 }
 
 // ---------- every frame ----------
-function v2Tick(dt) { v3Tick(dt); v4Tick(dt); if (typeof WISP !== "undefined") wispTick(dt); if (wagon && wagon.state === "fight" && map.id === "world" && QX.defend.some(d => d.q === wagon.q && d.waves)) for (const f of map.foes) if (!f.siege && !f.d.boss && (f.aggro || f.state === "chase") && Math.hypot(f.x - wagon.x, f.y - wagon.y) < 1100) { f.aggro = false; f.state = "idle"; } // v144: the locals keep out of a siege, so the fight is the waves storyTick(dt); stormTick(dt); raceTick(dt);
+function v2Tick(dt) { v3Tick(dt); v4Tick(dt); if (typeof WISP !== "undefined") wispTick(dt); if (typeof v5Tick === "function") v5Tick(dt); if (wagon && wagon.state === "fight" && map.id === "world" && QX.defend.some(d => d.q === wagon.q && d.waves)) for (const f of map.foes) if (!f.siege && !f.d.boss && (f.aggro || f.state === "chase") && Math.hypot(f.x - wagon.x, f.y - wagon.y) < 1100) { f.aggro = false; f.state = "idle"; } /* v144: the locals keep out of a siege, so the fight is the waves' */ storyTick(dt); stormTick(dt); raceTick(dt);
   // the Longest Night: night falls over the Blotlands while the lantern fight is on
   const W = wagon, D = W && QX.defend.find(d => d.q === W.q); if (D && D.night) { if (W.state === "fight") { if (nightForce !== true) { V2.nightWas = nightForce; nightForce = true; } } else if (V2.nightWas !== undefined) { nightForce = V2.nightWas; V2.nightWas = undefined; } }
   for (const f of map.foes) if (f.type === "eraserking" && f.aggro && !f.t0) f.t0 = clock;
@@ -10995,8 +10995,8 @@ function showJournal(tab = "monsters") {
        <div class="list">${mon.length ? mon.map(([id, n]) => `<div class="item"><div>${esc(FOES[id].name)} <span class="coins">${star(n)}</span><small>Level ${FOES[id].lv || "?"} &middot; ${n} defeated${n >= 100 ? " &middot; weak spot known" : ""}</small></div></div>`).join("") : `<div class="item"><div>Nothing yet<small>Every enemy you defeat is written down here</small></div></div>`}</div>`
     : `<p class="soft">Rare finds drop from champions, elites and bosses, and once in a long while from anything. ${RF_ITEMS[c].filter(id => V.found.includes(id)).length} of ${RF_ITEMS[c].length} found.</p>
        <div class="list">${RF_ITEMS[c].map(id => { const it = ITEMS[id], got = V.found.includes(id); return `<div class="item"><div>${got ? `<span class="rare">${esc(it.name)}</span>` : "???"}<small>${got ? `Level ${it.lvl} ${it.slot} &middot; ${PROCS[it.proc]}` : `Drops around level ${it.lvl}`}</small></div></div>`; }).join("")}</div>`;
-  openPanel(`<h2>Journal</h2><div class="row"><button type="button" data-act="mon" ${tab === "monsters" ? "disabled" : ""}>Monsters</button><button type="button" data-act="rf" ${tab === "rf" ? "disabled" : ""}>Rare finds</button></div>${body}
-    <div class="row"><button data-act="close" type="button">Close</button></div>`, { mon: () => showJournal("monsters"), rf: () => showJournal("rf") });
+  openPanel(`<h2>Journal</h2><div class="row"><button type="button" data-act="mon" ${tab === "monsters" ? "disabled" : ""}>Monsters</button><button type="button" data-act="rf" ${tab === "rf" ? "disabled" : ""}>Rare finds</button><button type="button" data-act="mts">Mounts</button></div>${body}
+    <div class="row"><button data-act="close" type="button">Close</button></div>`, { mon: () => showJournal("monsters"), rf: () => showJournal("rf"), mts: () => showMounts() });
 }
 // ---------- The finale (Lee: "an epic ending that leaves a plot for the expansion" ... "everything gets erased and then redrawn in pen") ----------
 const END = { stage: null, t0: 0 };
@@ -11163,6 +11163,178 @@ function drawCues(items, inView) {
       ctx.fillStyle = `rgba(214,48,40,${0.55 + 0.45 * k})`; ctx.strokeStyle = "#fff"; ctx.lineWidth = 3; ctx.font = "bold 34px sans-serif"; ctx.textAlign = "center"; ctx.strokeText("!", 0, 0); ctx.fillText("!", 0, 0); ctx.restore();
       ctx.save(); ctx.strokeStyle = `rgba(214,48,40,${0.25 + 0.5 * k})`; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(f.x, f.y, f.d.r * (f.d.scale || 1) + 10 + 8 * k, (f.d.r * (f.d.scale || 1) + 10 + 8 * k) * 0.5, 0, 0, 7); ctx.stroke(); ctx.restore(); }]); }
 }
+
+// =====================================================================
+// v145 (Lee picked three of four ideas): two specs per class at level 30, the King's Citadel (a level 50 raid), and rare mounts
+// =====================================================================
+// ---------- Specs: at level 30 each class picks one of two ways to fight ----------
+const SPECS = {
+  warrior: [{ id: "guardian", name: "Guardian", line: "The wall. Take 20% less damage and have 15% more health" },
+    { id: "berserker", name: "Berserker", line: "The storm. Hit 25% harder, heal 3% of the damage you deal, and hit harder still below half health" }],
+  hunter: [{ id: "beast", name: "Beastmaster", line: "The pack. Your wolf hits 80% harder and pins a foe every 3 seconds, and each bite heals you a little" },
+    { id: "marks", name: "Marksman", line: "The eye. Arrows hit 20% harder and fly farther, and 1 in 5 goes on to hit again" }],
+  mage: [{ id: "pyro", name: "Pyromancer", line: "The flame. Spells hit 20% harder and set foes burning" },
+    { id: "frost", name: "Frostweaver", line: "The ice. Spells chill foes, 1 in 8 freezes them solid, and you take 15% less damage" }],
+};
+const SPEC_LV = 30;
+const spec = () => player.cls && player.level >= SPEC_LV ? (player.st.spec || null) : null;
+const specName = () => { const s = spec(); return s ? SPECS[cls()].find(o => o.id === s).name : null; };
+const specCost = () => Math.round(foeCoin(player.level) * 40);
+function showSpecPick() {
+  const cur = spec(), list = SPECS[cls()], cost = specCost(), canPay = player.coins >= cost;
+  const acts = {};
+  const rows = list.map(o => { acts["sp_" + o.id] = () => {
+      if (cur === o.id) return; if (cur) { if (player.coins < cost) { toast("Not enough coins"); return; } player.coins -= cost; }
+      player.st.spec = o.id; save(); closePanel(); sfx("level"); fx.push({ kind: "ring", x: player.x, y: player.y, r: 120, life: 0.8, max: 0.8, color: GOLD });
+      banner(`You are a ${o.name}!`, o.line.replace(/^The \w+\. /, "")); };
+    const hunterNote = o.id === "beast" && !hasWolf() ? " Needs the wolf from Huntress Kestrel." : "";
+    return `<div class="item"><div><b>${o.name}</b>${cur === o.id ? " <span class=\"coins\">(yours)</span>" : ""}<small>${esc(o.line)}.${hunterNote}</small></div><button type="button" data-act="sp_${o.id}" ${cur === o.id ? "disabled" : ""}>${cur === o.id ? "Chosen" : cur ? "Switch" : "Choose"}</button></div>`; }).join("");
+  openPanel(`<h2>${cur ? "Your spec" : "Choose your spec"}</h2><p class="soft">${cur ? `Switching costs ${cost.toLocaleString()} coins${canPay ? "" : ", which you don't have yet"}.` : `Level ${SPEC_LV}: pick how your ${CLASSES[cls()].name.toLowerCase()} fights. You can switch later at the Spec button in More, for coins.`}</p>
+    <div class="list">${rows}</div><div class="row"><button data-act="close" type="button">${cur ? "Close" : "Later"}</button></div>`, acts);
+}
+let specAsked = false;
+setInterval(() => { if (window.__started && player.cls && player.level >= SPEC_LV && !player.st.spec && !specAsked && panel.hidden && !cine && !classPicking && !player.dead && map.id === "world") { specAsked = true; showSpecPick(); } }, 2500);
+{ const _st = stats; stats = () => { const s = _st(), sp = spec(); if (sp === "guardian") s.maxHp = Math.round(s.maxHp * 1.15); if (sp === "marks") s.range = (s.range || 0) + 50; return s; }; }
+{ const _hp = hurtPlayer; hurtPlayer = (raw, lv) => { const sp = spec(); return _hp(raw * (sp === "guardian" ? 0.8 : sp === "frost" ? 0.85 : 1), lv); }; }
+let inWolf = false, inSpecEcho = false;
+{ const _wu = wolfUpdate; wolfUpdate = dt => { inWolf = true; try { _wu(dt); } finally { inWolf = false; } if (spec() === "beast" && wolf.pinCd > 3) wolf.pinCd = 3; }; }
+{ const _hit = hitFoe; hitFoe = (f, dmg, crit, kind) => {
+  const sp = spec(); if (!sp || f.d.target && !sp) return _hit(f, dmg, crit, kind);
+  const k = kind || (cls() === "warrior" ? "melee" : cls() === "hunter" ? "arrow" : "spell");
+  if (inWolf) { if (sp === "beast") { dmg = Math.round(dmg * 1.8); player.hp = Math.min(stats().maxHp, player.hp + stats().maxHp * 0.01); } return _hit(f, dmg, crit, kind); }
+  if (sp === "berserker") { dmg = Math.round(dmg * 1.25 * (player.hp < stats().maxHp * 0.5 ? 1.15 : 1)); player.hp = Math.min(stats().maxHp, player.hp + dmg * 0.03); }
+  if (sp === "marks" && k === "arrow") dmg = Math.round(dmg * 1.2);
+  if (sp === "pyro" && k === "spell") { dmg = Math.round(dmg * 1.2); if (!f.d.target) { f.burnT = 3; f.burnDmg = Math.max(1, Math.round(dmg * 0.08)); } }
+  if (sp === "frost" && k === "spell" && !f.d.target) { f.slowT = Math.max(f.slowT || 0, 1.5); if (!f.d.boss && Math.random() < 0.125) { f.stunT = Math.max(f.stunT || 0, 1.2); f.frozen = true; floater(f.x, f.y - 90, "Frozen!", "#3b6fb6", 18); } }
+  _hit(f, dmg, crit, kind);
+  if (sp === "marks" && k === "arrow" && !inSpecEcho && Math.random() < 0.2 && map.foes.includes(f) && f.hp > 0) { inSpecEcho = true; try { _hit(f, Math.max(1, Math.round(dmg * 0.6)), false, kind); } finally { inSpecEcho = false; } }
+}; }
+function v5Tick(dt) {
+  for (const f of [...map.foes]) if (f.burnT > 0) { f.burnT -= dt; f.burnTick = (f.burnTick || 0) - dt;
+    if (f.burnTick <= 0) { f.burnTick = 0.5; f.hp -= f.burnDmg; floater(f.x + (Math.random() - 0.5) * 30, f.y - 70, String(f.burnDmg), "#d0542a", 16); if (f.hp <= 0 && map.foes.includes(f)) killFoe(f); } }
+  citTick(dt);
+}
+// ---------- Rare mounts: bosses, elites and champions can drop one ----------
+const RARE_STEEDS = {
+  steed_bramble: { name: "Bramblebuck", spd: 25, color: "#5f8a3c", glow: "rgba(110,190,80,.35)", from: "Elites and champions from level 10", desc: "A forest stag grown from bramble. 25% faster outdoors" },
+  steed_cinder: { name: "Cinderhoof", spd: 32, color: "#c8502a", glow: "rgba(240,120,40,.4)", from: "Bosses of the Ember Wastes, and Pyrax", desc: "Its hooves leave little fires. 32% faster outdoors" },
+  steed_prism: { name: "Prism Stag", spd: 32, color: "#b9a8f0", glow: "rgba(170,140,250,.4)", from: "Bosses of the Shardfields", desc: "It rings like a bell when it runs. 32% faster outdoors" },
+  steed_blot: { name: "Inkmare", spd: 33, color: "#1d1b26", glow: "rgba(90,60,140,.45)", from: "Bosses of the Blotlands and the Inkstone Keep", desc: "Drips ink and never tires. 33% faster outdoors" },
+  steed_unwritten: { name: "The Unwritten Steed", spd: 35, color: "#f4f1ea", glow: "rgba(240,150,190,.45)", from: "The Eraser King, Remade, in the King's Citadel", desc: "Drawn in pen, so it never fades. 35% faster outdoors" },
+};
+for (const [id, st] of Object.entries(RARE_STEEDS)) { STEEDS[id] = { ...st, lvl: 1, price: 0, rare: true }; ITEMS[id] = { ...STEEDS[id], mount: true, desc: st.desc + ". A rare mount" }; }
+const zoneOfFoe = f => map.id === "world" ? map.zoneAt(f.x, f.y).id : map.id;
+function mountRoll(f) {
+  const d = f.d, z = zoneOfFoe(f), have = id => (player.steeds || []).includes(id);
+  let id = null, ch = 0;
+  if (f.type === "kingremade") { id = "steed_unwritten"; ch = player.st.citMount ? 0.25 : 1; }
+  else if (d.boss && (z === "ember" || f.type === "pyrax" || f.type === "wk_cinder")) { id = "steed_cinder"; ch = 0.05; }
+  else if (d.boss && (z === "shard" || f.type === "behemoth" || f.type === "wk_prism")) { id = "steed_prism"; ch = 0.05; }
+  else if (d.boss && (z === "blot" || z === "keep" || ["tyrant", "wk_blot", "lord_blot", "lady_smear", "eraserking"].includes(f.type))) { id = "steed_blot"; ch = 0.05; }
+  else if ((d.elite || f.champ) && (d.lv || player.level) >= 10) { id = "steed_bramble"; ch = d.elite ? 0.04 : 0.01; }
+  if (f.type === "kingremade") player.st.citMount = 1;
+  if (!id || have(id) || Math.random() >= ch) return;
+  player.steeds.push(id); player.st.steedPick = id; player.mounted = true; syncRide(); save();
+  sfx("rare"); fx.push({ kind: "ring", x: f.x, y: f.y, r: 140, life: 1.2, max: 1.2, color: STEEDS[id].color });
+  setTimeout(() => banner(`Rare mount: ${STEEDS[id].name}!`, `${STEEDS[id].spd}% faster outdoors. Pick your mount any time in the Journal`), 1600);
+}
+{ const _kill = killFoe; killFoe = f => { const live = map.foes.includes(f); _kill(f); if (live && window.__started) { mountRoll(f); citKill(f); } }; }
+function drawSteedGlow(x, y) { const st = STEEDS[bestSteed()]; if (!st || !st.glow) return; ctx.save(); ctx.fillStyle = st.glow; const k = 1 + 0.08 * Math.sin(clock * 5);
+  ctx.beginPath(); ctx.ellipse(x, y - 10, 62 * k, 26 * k, 0, 0, 7); ctx.fill();
+  if (player.moving) for (let i = 0; i < 3; i++) { ctx.globalAlpha = 0.5 - i * 0.15; ctx.beginPath(); ctx.arc(x - player.facing * (40 + i * 18), y - 6 - Math.sin(clock * 9 + i) * 6, 5 - i, 0, 7); ctx.fill(); }
+  ctx.restore(); }
+function showMounts() {
+  const acts = { mon: () => showJournal("monsters"), rf: () => showJournal("rf") }, own = player.steeds || [], cur = bestSteed();
+  const rows = Object.keys(STEEDS).map(id => { const S = STEEDS[id], got = own.includes(id); if (got) acts["ride_" + id] = () => { player.st.steedPick = id; player.mounted = true; syncRide(); save(); toast(`Riding ${S.name}`); showMounts(); };
+    return `<div class="item"><div>${got ? (S.rare ? `<span class="rare">${esc(S.name)}</span>` : esc(S.name)) : S.rare ? "??? <span class=\"soft\">rare</span>" : esc(S.name)}<small>${got || !S.rare ? `${S.spd}% faster outdoors` : ""}${S.rare && !got ? `Drops from: ${esc(S.from)}` : ""}${!got && !S.rare ? " &middot; sold at the stables" : ""}</small></div>${got ? `<button type="button" data-act="ride_${id}" ${cur === id ? "disabled" : ""}>${cur === id ? "Riding" : "Ride"}</button>` : ""}</div>`; }).join("");
+  openPanel(`<h2>Journal</h2><div class="row"><button type="button" data-act="mon">Monsters</button><button type="button" data-act="rf">Rare finds</button><button type="button" disabled>Mounts</button></div>
+    <p class="soft">${Object.keys(RARE_STEEDS).filter(id => own.includes(id)).length} of ${Object.keys(RARE_STEEDS).length} rare mounts found.</p><div class="list">${rows}</div><div class="row"><button data-act="close" type="button">Close</button></div>`, acts);
+}
+// ---------- The King's Citadel: the level 50 raid. Three bosses, then the Eraser King, rubbed back together ----------
+mkFoe("cit_colossus", "The Leadstone Colossus", 51, "golem", { boss: true, scale: 3, fill: "#7a7680", speed: 80, r: 55, hpK: 5, atkK: 1.15, throws: BOSSTHROW("ink", 5, 320) });
+mkFoe("cit_rasp", "Madame Rasp", 51, "eraser", { boss: true, scale: 2.3, fill: "#c9a0e0", speed: 145, r: 40, hpK: 4.6, atkK: 1.1, charge: { cd: 2.8 } });
+mkFoe("cit_drinker", "The Ink-Drinker", 52, "shade", { boss: true, scale: 2.7, speed: 100, r: 48, hpK: 5, atkK: 1.15, throws: BOSSTHROW("ink", 7, 360), roots: true });
+mkFoe("kingremade", "The Eraser King, Remade", 53, "eraser", { boss: true, final: true, hpK: 6.5, atkK: 1.3, scale: 3.6, fill: "#ffd6e0", speed: 105, r: 62, tall: 70, wake: 700,
+  charge: { cd: 3 }, throws: BOSSTHROW("ink", 11, 400), roots: true, adds: "keep_guard", addsText: "rubs new guards into being" });
+Object.assign(P2, {
+  cit_colossus: { say: "pounds the bridge!", moves: [["crack", { style: "rock" }], ["rally", { foe: "keep_guard", n: 2 }], ["burrow", { style: "rock" }]] },
+  cit_rasp: { say: "spins like a whetstone!", moves: [["spiral", { kind: "ink" }], ["totems", { n: 3 }], ["crack", { style: "ink" }]] },
+  cit_drinker: { say: "drinks the ink around it!", moves: [["pull", {}], ["rain", { n: 10, style: "ink" }], ["rally", { foe: "shade", n: 3 }]] },
+  kingremade: { say: "tears himself back together!", moves: [["crack", { style: "ink" }], ["spiral", { kind: "ink" }], ["rain", { n: 10, style: "ink" }], ["rally", { foe: "keep_guard", n: 3 }]], cd: 4.5 },
+});
+DG_FINAL.citadel = "kingremade"; MAP_TRACK.citadel = "keep";
+const CIT_OUT = [12300, ROWS[2] + 110], CIT_IN = [1200, 7550];
+const CITROOMS = [
+  { name: "The Outer Ward", lv: "The King's Citadel. The level 50 raid", armor: 155, x: 600, y: 6800, w: 1200, h: 900 },
+  { name: "The Leadstone Bridge", lv: "The Leadstone Colossus holds the bridge", armor: 155, x: 400, y: 5100, w: 1600, h: 1200, check: [1200, 6220] },
+  { name: "The Shaving Gallery", lv: "Madame Rasp keeps the gallery sharp", armor: 158, x: 300, y: 3400, w: 1800, h: 1200, check: [1200, 4520] },
+  { name: "The Inkwell Vault", lv: "Something down here is thirsty", armor: 160, x: 400, y: 1900, w: 1600, h: 1000, check: [1200, 2820] },
+  { name: "The Last Landing", lv: "A brazier. Catch your breath", x: 900, y: 1250, w: 600, h: 400, check: [1200, 1560], heal: true },
+  { name: "The Crown Room", lv: "The Eraser King, Remade", armor: 165, x: 200, y: 100, w: 2000, h: 1000, check: [1200, 1000] },
+];
+function buildCitadel() {
+  const floors = [...CITROOMS.map(({ x, y, w, h }) => ({ x, y, w, h })), { x: 1100, y: 6280, w: 200, h: 540 }, { x: 1100, y: 4580, w: 200, h: 540 }, { x: 1100, y: 2880, w: 200, h: 540 }, { x: 1100, y: 1630, w: 200, h: 290 }, { x: 1100, y: 1080, w: 200, h: 190 }];
+  const inFloor = (x, y, mg) => floors.some(f => x > f.x + mg && x < f.x + f.w - mg && y > f.y + mg && y < f.y + f.h - mg);
+  const S = (room, foe, x, y, r, n, extra) => ({ room, foe, x, y, r, n, respawn: 1e9, ...extra });
+  const spawners = [
+    S(0, ["keep_guard", "keep_guard", "keep_archer"], 900, 7200, 120, 3), S(0, ["rubber_knight", "keep_archer"], 1500, 7200, 120, 3),
+    S(1, "cit_colossus", 1200, 5500, 0, 1, { fixed: true }), S(1, ["keep_guard", "eraser_hound"], 700, 5900, 120, 2), S(1, ["keep_guard", "keep_archer"], 1700, 5900, 120, 2),
+    S(2, "cit_rasp", 1200, 3800, 0, 1, { fixed: true }), S(2, ["smudge", "eraser_grunt"], 600, 4250, 140, 2), S(2, ["smudge", "keep_archer"], 1800, 4250, 140, 2),
+    S(3, "cit_drinker", 1200, 2250, 0, 1, { fixed: true }), S(3, ["shade", "keep_guard"], 700, 2650, 120, 2), S(3, ["shade", "keep_archer"], 1700, 2650, 120, 2),
+    S(5, "kingremade", 1200, 500, 0, 1, { fixed: true }), S(5, ["keep_guard", "keep_archer"], 600, 850, 120, 2), S(5, ["keep_guard", "keep_archer"], 1800, 850, 120, 2),
+  ];
+  const rects = [
+    { x: 1100, y: 6790, w: 200, h: 40, kind: "coralgate", style: "keep", room: 0, label: "Sealed while the Ward is held" },
+    { x: 1100, y: 5090, w: 200, h: 40, kind: "coralgate", style: "keep", room: 1, label: "Sealed while the Colossus stands" },
+    { x: 1100, y: 3390, w: 200, h: 40, kind: "coralgate", style: "keep", room: 2, label: "Sealed while Madame Rasp lives" },
+    { x: 1100, y: 1890, w: 200, h: 40, kind: "coralgate", style: "keep", room: 3, label: "Sealed while the Ink-Drinker drinks" },
+  ];
+  const circles = [];
+  for (const [rx, ry] of [[800, 7000], [1600, 7000], [600, 5300], [1800, 5300], [500, 3600], [1900, 3600], [500, 4400], [1900, 4400], [600, 2050], [1800, 2050], [400, 250], [2000, 250], [400, 950], [2000, 950]])
+    circles.push({ x: rx, y: ry, r: 30, kind: "rock", color: "#b8a4b8" });
+  const decor = []; for (let i = 0; i < 2800; i++) { const x = R() * 2400, y = R() * 7800; if (inFloor(x, y, 10)) decor.push({ x, y, kind: R() < 0.55 ? "crack" : "shaving", s: R() }); }
+  return makeMap({
+    id: "citadel", name: "The King's Citadel", dungeon: true, bright: true, theme: "keep", pal: ["#3a3040", "#54465c", "#72647a"], w: 2400, h: 7800, floors, circles, spawners, decor, rects,
+    fires: [[1000, 1450], [1400, 1450]], IN: CIT_IN, OUT: CIT_OUT, rooms: CITROOMS, exitText: "Back to the mainland", stormFoe: "smudge",
+    prize: [["inkforged_plate", "inkforged_helm", "inkforged_blade", "inkforged_gauntlets", "inkforged_sabatons"], ["inkforged_plate"]],
+    objs: endObjs(1200, 900), doors: [{ x: 1170, y: 7686, w: 60, h: 12, to: "world", tx: CIT_OUT[0], ty: CIT_OUT[1] }], zoneAt: roomZone(CITROOMS, "ci"),
+  });
+}
+MAPS.citadel = buildCitadel();
+MAPS.world.doors.push({ x: 12240, y: ROWS[2] - 30, w: 120, h: 80, to: "citadel", tx: CIT_IN[0], ty: CIT_IN[1], label: "The King's Citadel", ok: () => !!player.st.kingFell });
+QUESTS.push({ id: "rq_citadel", where: "The King's Citadel, the pink gate beside the Keep's", giver: "rhea", title: "The King, Remade", needs: ["rq_keep"], req: () => !!player.st.kingFell,
+  text: "Bad news, Legend. The scouts heard scrubbing in the Citadel above the Keep. Something up there is rubbing the King back together, line by line. Three of his old captains guard the stair. Go up, and finish this properly.",
+  done: "He's gone, and this time the pencil dust settled for good. Keep going back up there if you like. Whatever keeps rubbing him together hasn't given up, and neither, I hope, have you.",
+  goal: { type: "kill", foe: "kingremade", n: 1 }, reward: { xp: FOES.kingremade.xp, coins: Math.round(foeCoin(50) * 80), gems: 25, item: "greater_potion", qty: 5 } });
+const citWeek = () => player.st.citWk === weekNo();
+function citKill(f) {
+  if (map.id !== "citadel" || !f.d.boss) return;
+  // each raid boss gives a rare find you don't have yet, once a week; otherwise gems
+  if (!citWeek()) { const c = cls(), want = RF_ITEMS[c].filter(id => !v4st().found.includes(id)).sort((a, b) => ITEMS[b].lvl - ITEMS[a].lvl)[0];
+    if (want) { v4st().found.push(want); addItem(want, 1, true); setTimeout(() => banner("Rare find!", ITEMS[want].name), 900); } else addGems(10, `${f.d.name} defeated`); }
+  if (f.type === "kingremade") { player.st.citWk = weekNo(); player.st.citClears = (player.st.citClears || 0) + 1; save();
+    setTimeout(() => banner("The Citadel falls silent", "The last pencil line of the old kingdom is gone. Somewhere, a pen keeps scratching"), 6500); }
+}
+function citTick(dt) { /* room checkpoints and gates are the dungeon's own; nothing extra yet */ }
+function drawCitGate(items, inView) {
+  if (map.id !== "world" || !player.st.kingFell) return; const x = 12300, y = ROWS[2] - 10; if (!inView(x, y, 200)) return;
+  items.push([y + 30, () => { ctx.save(); ctx.fillStyle = "#3a2a3e"; ctx.fillRect(x - 60, y - 90, 120, 100); ctx.strokeStyle = "#f0a6c4"; ctx.lineWidth = 4; ctx.strokeRect(x - 60, y - 90, 120, 100);
+    ctx.beginPath(); ctx.arc(x, y - 90, 60, Math.PI, 0); ctx.stroke(); ctx.fillStyle = `rgba(240,150,190,${0.35 + 0.2 * Math.sin(clock * 3)})`; ctx.fillRect(x - 40, y - 70, 80, 80);
+    ctx.font = `16px ${FONT}`; ctx.textAlign = "center"; ctx.fillStyle = "#3a2a3e"; ctx.fillText("The King's Citadel", x, y - 160); ctx.restore(); }]);
+}
+// tester jumps for the v145 things
+V2_JUMPS.push(["spec", "Pick a spec (30)"], ["raid", "King's Citadel (50)"], ["mounts", "All rare mounts"]);
+{ const _jump = v2Jump; v2Jump = k => {
+  if (!["spec", "raid", "mounts"].includes(k)) return _jump(k);
+  if (k === "mounts") { for (const id of Object.keys(RARE_STEEDS)) if (!player.steeds.includes(id)) player.steeds.push(id); player.st.steedPick = "steed_unwritten"; player.mounted = true; syncRide(); save(); closePanel(); showMounts(); return; }
+  const L = k === "spec" ? 30 : 50; player.level = L; player.xp = 0;
+  for (const slot of ["weapon", ...ARMOR_SLOTS]) { const best = Object.keys(ITEMS).filter(id => ITEMS[id].slot === slot && !ITEMS[id].premium && !ITEMS[id].rare && !ITEMS[id].crafted && canWear(id) && ITEMS[id].lvl <= player.level).sort((a, b) => gearScore(b) - gearScore(a))[0]; if (best) player.gear[slot] = best; }
+  player.bag.greater_potion = Math.max(player.bag.greater_potion || 0, 10); if (cls() === "mage") player.bag.greater_mana = Math.max(player.bag.greater_mana || 0, 10); player.hp = stats().maxHp;
+  if (k === "spec") { delete player.st.spec; save(); closePanel(); showSpecPick(); return; }
+  player.st.kingFell = 1; for (const id of ["rq_keep"]) quests[id] = { state: "done", n: 0, at: Date.now() }; quests.rq_citadel = { state: "active", n: 0, at: Date.now() }; delete player.st.citWk;
+  if (!player.st.spec) player.st.spec = SPECS[cls()][0].id;
+  goTo("citadel", CIT_IN[0], CIT_IN[1], true); save(); renderTracker(); closePanel(); banner("Jumped", "The King's Citadel (50)");
+}; }
 
 window.__started = true;
 if (!player.cls) setTimeout(showClassPick, 400);
