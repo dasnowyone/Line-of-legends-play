@@ -4241,6 +4241,9 @@ function move(e, dx, dy, r) {
   if (!blocked(map, e.x, e.y + dy, r)) e.y += dy;
   // on an ink bridge, pushing a little off its line still walks you along it (v143)
   if (e.x === ox && e.y === oy && (dx || dy) && V3slide) V3slide(e, dx, dy, r);
+  // v144: the hero slides around a tree, rock or bush instead of stopping dead against it (a play-through got stuck on a bramble)
+  if (e === player && e.x === ox && e.y === oy && (dx || dy)) { const st = Math.hypot(dx, dy), a0 = Math.atan2(dy, dx), side = e.slideSide || 1;
+    for (const k of [0.6, -0.6, 1.1, -1.1]) { const a = a0 + k * side, nx = e.x + Math.cos(a) * st, ny = e.y + Math.sin(a) * st; if (!blocked(map, nx, ny, r)) { e.x = nx; e.y = ny; e.slideSide = k > 0 ? side : -side; break; } } }
   V3E = null;
 }
 // Enemies walk around trees, rocks and ore when the straight way is blocked (Lee). Once they pick a side they keep to it for a moment, so they don't jitter
@@ -10817,7 +10820,7 @@ function v2Kill(f) {
 }
 
 // ---------- every frame ----------
-function v2Tick(dt) { v3Tick(dt); v4Tick(dt); if (typeof WISP !== "undefined") wispTick(dt); storyTick(dt); stormTick(dt); raceTick(dt);
+function v2Tick(dt) { v3Tick(dt); v4Tick(dt); if (typeof WISP !== "undefined") wispTick(dt); if (wagon && wagon.state === "fight" && map.id === "world" && QX.defend.some(d => d.q === wagon.q && d.waves)) for (const f of map.foes) if (!f.siege && !f.d.boss && (f.aggro || f.state === "chase") && Math.hypot(f.x - wagon.x, f.y - wagon.y) < 1100) { f.aggro = false; f.state = "idle"; } // v144: the locals keep out of a siege, so the fight is the waves storyTick(dt); stormTick(dt); raceTick(dt);
   // the Longest Night: night falls over the Blotlands while the lantern fight is on
   const W = wagon, D = W && QX.defend.find(d => d.q === W.q); if (D && D.night) { if (W.state === "fight") { if (nightForce !== true) { V2.nightWas = nightForce; nightForce = true; } } else if (V2.nightWas !== undefined) { nightForce = V2.nightWas; V2.nightWas = undefined; } }
   for (const f of map.foes) if (f.type === "eraserking" && f.aggro && !f.t0) f.t0 = clock;
