@@ -11219,10 +11219,23 @@ let inWolf = false, inSpecEcho = false;
   if (sp === "marks" && k === "arrow" && !inSpecEcho && Math.random() < 0.2 && map.foes.includes(f) && f.hp > 0) { inSpecEcho = true; try { _hit(f, Math.max(1, Math.round(dmg * 0.6)), false, kind); } finally { inSpecEcho = false; } }
 }; }
 // v146 balance from 60 speed play-throughs: late world fights hit harder, young mages get more health, warriors hit bosses harder
-{ const _hp2 = hurtPlayer; hurtPlayer = (raw, lv) => _hp2(raw * (map.id === "world" && lv >= 30 && lv <= 50 ? 1.25 : 1), lv); }
+// late armor soaks most of a monster's hit, so the open-world monsters from level 30 hit harder the higher they are, and take longer to kill
+const LATE_DMG = 0.3, LATE_HP = 1.2;
+// only monsters from the open world's own spawn points (not sieges, story fights, the rift, dungeons or bosses)
+const lateDefs = {}; let lateInside = null;
+function lateDef(id) {
+  if (!lateInside) { lateInside = new Set(); for (const [mid, M] of Object.entries(MAPS)) if (mid !== "world") for (const sp of M.spawners || []) for (const k of [].concat(sp.foe)) lateInside.add(k); }
+  const d = FOES[id]; if (!d || d.boss || d.lv < 30 || d.lv > 50 || lateInside.has(id)) return null;
+  return lateDefs[id] || (lateDefs[id] = Object.assign({}, d, { atk: Math.round(d.atk * (1 + (d.lv - 28) * LATE_DMG)), hp: Math.round(d.hp * LATE_HP) }));
+}
+let lateSwept = false;
+function lateSweep() { lateSwept = true; const byDef = new Map(Object.entries(FOES).map(([k, d]) => [d, k]));
+  for (const f of MAPS.world.foes) { const id = byDef.get(f.d); if (!id || !MAPS.world.spawners.includes(f.spawner)) continue; const L = lateDef(id); if (L) { const r = f.hp / f.d.hp; f.d = L; f.hp = Math.round(L.hp * r); } } }
+{ const _sp5 = spawnAt; spawnAt = (m, s, id, x, y, ok) => { const f = _sp5(m, s, id, x, y, ok); if (f && m === MAPS.world && MAPS.world.spawners.includes(s) && f.d === FOES[id]) { const L = lateDef(id); if (L) { f.d = L; f.hp = L.hp; } } return f; }; }
 { const _st2 = stats; stats = () => { const s = _st2(); if (cls() === "mage" && player.level <= 15) s.maxHp = Math.round(s.maxHp * (player.level <= 10 ? 1.2 : 1.1)); return s; }; }
 { const _hit2 = hitFoe; hitFoe = (f, dmg, crit, kind) => _hit2(f, cls() === "warrior" && f.d.boss && !inWolf ? Math.round(dmg * 1.2) : dmg, crit, kind); }
 function v5Tick(dt) {
+  if (!lateSwept && window.__started) lateSweep();
   for (const f of [...map.foes]) if (f.burnT > 0) { f.burnT -= dt; f.burnTick = (f.burnTick || 0) - dt;
     if (f.burnTick <= 0) { f.burnTick = 0.5; f.hp -= f.burnDmg; floater(f.x + (Math.random() - 0.5) * 30, f.y - 70, String(f.burnDmg), "#d0542a", 16); if (f.hp <= 0 && map.foes.includes(f)) killFoe(f); } }
   citTick(dt);
