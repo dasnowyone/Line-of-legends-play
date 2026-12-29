@@ -11218,6 +11218,10 @@ let inWolf = false, inSpecEcho = false;
   _hit(f, dmg, crit, kind);
   if (sp === "marks" && k === "arrow" && !inSpecEcho && Math.random() < 0.2 && map.foes.includes(f) && f.hp > 0) { inSpecEcho = true; try { _hit(f, Math.max(1, Math.round(dmg * 0.6)), false, kind); } finally { inSpecEcho = false; } }
 }; }
+// v146 balance from 60 speed play-throughs: late world fights hit harder, young mages get more health, warriors hit bosses harder
+{ const _hp2 = hurtPlayer; hurtPlayer = (raw, lv) => _hp2(raw * (map.id === "world" && lv >= 30 && lv <= 50 ? 1.25 : 1), lv); }
+{ const _st2 = stats; stats = () => { const s = _st2(); if (cls() === "mage" && player.level <= 15) s.maxHp = Math.round(s.maxHp * (player.level <= 10 ? 1.2 : 1.1)); return s; }; }
+{ const _hit2 = hitFoe; hitFoe = (f, dmg, crit, kind) => _hit2(f, cls() === "warrior" && f.d.boss && !inWolf ? Math.round(dmg * 1.2) : dmg, crit, kind); }
 function v5Tick(dt) {
   for (const f of [...map.foes]) if (f.burnT > 0) { f.burnT -= dt; f.burnTick = (f.burnTick || 0) - dt;
     if (f.burnTick <= 0) { f.burnTick = 0.5; f.hp -= f.burnDmg; floater(f.x + (Math.random() - 0.5) * 30, f.y - 70, String(f.burnDmg), "#d0542a", 16); if (f.hp <= 0 && map.foes.includes(f)) killFoe(f); } }
@@ -11416,10 +11420,10 @@ function drawRaidBoss(f, art, ink, w, t, hover) {
 }
 { const _dg = drawDgFoe; drawDgFoe = (f, art, ink, w, t, hover) => drawRaidBoss(f, art, ink, w, t, hover) || _dg(f, art, ink, w, t, hover); }
 // ---------- The King's Citadel: the level 50 raid. Three bosses, then the Eraser King, rubbed back together ----------
-mkFoe("cit_colossus", "The Leadstone Colossus", 51, "graphite", { boss: true, scale: 3, fill: "#7a7680", speed: 80, r: 55, hpK: 5, atkK: 1.15, throws: BOSSTHROW("ink", 5, 320) });
-mkFoe("cit_rasp", "Madame Rasp", 51, "rasp", { boss: true, scale: 2.3, fill: "#c9a0e0", speed: 145, r: 40, hpK: 4.6, atkK: 1.1, charge: { cd: 2.8 } });
-mkFoe("cit_drinker", "The Ink-Drinker", 52, "inkpot", { boss: true, scale: 2.7, speed: 100, r: 48, hpK: 5, atkK: 1.15, throws: BOSSTHROW("ink", 7, 360), roots: true });
-mkFoe("kingremade", "The Eraser King, Remade", 53, "kingpatch", { boss: true, final: true, hpK: 6.5, atkK: 1.3, scale: 3.6, fill: "#ffd6e0", speed: 105, r: 62, tall: 70, wake: 700,
+mkFoe("cit_colossus", "The Leadstone Colossus", 51, "graphite", { boss: true, scale: 3, fill: "#7a7680", speed: 80, r: 55, hpK: 6.25, atkK: 1.44, throws: BOSSTHROW("ink", 5, 320) });
+mkFoe("cit_rasp", "Madame Rasp", 51, "rasp", { boss: true, scale: 2.3, fill: "#c9a0e0", speed: 145, r: 40, hpK: 5.75, atkK: 1.375, charge: { cd: 2.8 } });
+mkFoe("cit_drinker", "The Ink-Drinker", 52, "inkpot", { boss: true, scale: 2.7, speed: 100, r: 48, hpK: 6.25, atkK: 1.44, throws: BOSSTHROW("ink", 7, 360), roots: true });
+mkFoe("kingremade", "The Eraser King, Remade", 53, "kingpatch", { boss: true, final: true, hpK: 8.125, atkK: 1.625, scale: 3.6, fill: "#ffd6e0", speed: 105, r: 62, tall: 70, wake: 700,
   charge: { cd: 3 }, throws: BOSSTHROW("ink", 11, 400), roots: true, adds: "keep_guard", addsText: "rubs new guards into being" });
 Object.assign(P2, {
   cit_colossus: { say: "pounds the bridge!", moves: [["crack", { style: "rock" }], ["rally", { foe: "keep_guard", n: 2 }], ["burrow", { style: "rock" }]] },
