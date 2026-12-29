@@ -4738,7 +4738,7 @@ function foeUpdate(f, dt) {
       const reach = d.boss ? 130 : d.r + 58;
       if (dist <= reach && seeFoe(f)) hurtPlayer(d.atk, d.lv);
       if (d.boss) fx.push({ kind: "ring", x: f.x, y: f.y, r: 130, life: 0.35, max: 0.35 });
-      f.state = "recover"; f.timer = d.boss ? (f.enraged ? 0.7 : 1.0) : 0.75;
+      f.state = "recover"; f.timer = d.boss ? (f.enraged ? 0.7 : 1.0) : (d.rec || 0.75);
     }
   } else if (f.state === "recover") {
     f.timer -= dt; if (f.timer <= 0) f.state = "chase";
@@ -11220,13 +11220,15 @@ let inWolf = false, inSpecEcho = false;
 }; }
 // v146 balance from 60 speed play-throughs: late world fights hit harder, young mages get more health, warriors hit bosses harder
 // late armor soaks most of a monster's hit, so the open-world monsters from level 30 hit harder the higher they are, and take longer to kill
-const LATE_DMG = 0.3, LATE_HP = 1.2;
+const LATE_DMG = 0.18, LATE_HP = 1.2, LATE_SPD = 1.25, LATE_REC = 0.45, LATE_CLS = { warrior: 1.8, hunter: 1.1, mage: 1.55 };
 // only monsters from the open world's own spawn points (not sieges, story fights, the rift, dungeons or bosses)
 const lateDefs = {}; let lateInside = null;
 function lateDef(id) {
   if (!lateInside) { lateInside = new Set(); for (const [mid, M] of Object.entries(MAPS)) if (mid !== "world") for (const sp of M.spawners || []) for (const k of [].concat(sp.foe)) lateInside.add(k); }
   const d = FOES[id]; if (!d || d.boss || d.lv < 30 || d.lv > 50 || lateInside.has(id)) return null;
-  return lateDefs[id] || (lateDefs[id] = Object.assign({}, d, { atk: Math.round(d.atk * (1 + (d.lv - 28) * LATE_DMG)), hp: Math.round(d.hp * LATE_HP) }));
+  // each class gets low in a late fight: warriors and mages shrug off more of these hits than hunters do
+  const c = cls(), key = c + ":" + id, ck = LATE_CLS[c] || 1;
+  return lateDefs[key] || (lateDefs[key] = Object.assign({}, d, { atk: Math.round(d.atk * (1 + (d.lv - 28) * LATE_DMG) * ck), hp: Math.round(d.hp * LATE_HP), speed: Math.round(d.speed * LATE_SPD), rec: LATE_REC }));
 }
 let lateSwept = false;
 function lateSweep() { lateSwept = true; const byDef = new Map(Object.entries(FOES).map(([k, d]) => [d, k]));
