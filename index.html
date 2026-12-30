@@ -5197,7 +5197,7 @@ function pickTrack() {
 let players = [];
 function startTune(id, fade) {
   const bus = audio.createGain(), t = audio.currentTime;
-  bus.gain.setValueAtTime(0, t); bus.gain.linearRampToValueAtTime(1, t + fade); bus.connect(mixMusic || audio.destination);
+  bus.gain.setValueAtTime(0, t); bus.gain.linearRampToValueAtTime(1, t + fade); bus.connect(audio.destination);
   for (const o of players) if (!o.fading) { o.fading = true; o.bus.gain.cancelScheduledValues(t); o.bus.gain.setValueAtTime(o.bus.gain.value, t); o.bus.gain.linearRampToValueAtTime(0, t + fade); o.end = t + fade + 0.3; }
   players.push({ id, bus, t: 0, step: 0 });
   curTrack = id;
@@ -5224,23 +5224,20 @@ function inst(kind, f, dur, vol, out, delay = 0) {
   else if (kind === "snare") { noise(0.16, vol, 1900, 1200, "bandpass", delay, 0.9, out); const o = osc("triangle", 190); o.frequency.exponentialRampToValueAtTime(140, t + 0.08); o.connect(g); env(g, 0.002, vol * 0.6, 0.09); o.start(t); o.stop(t + 0.15); }
   else if (kind === "hat") { noise(0.045, vol, 8000, 7000, "highpass", delay, 0.7, out); }
 }
+// v147 (Lee: the v144 music was too loud, and he liked the old background sound better): the tunes are back to the
+// plain pre-v144 tones, played straight out instead of through the reverb and compressor, and a little quieter
+const MUSIC_VOL = 0.7;
 function playStep(P) {
-  const T = TRACKS[P.id] || TRACKS.village, out = P.bus, s = P.step, L = T.scale.length;
+  const T = TRACKS[P.id] || TRACKS.village, out = P.bus, s = P.step, mv = MUSIC_VOL;
   P.t = T.step;
-  const f = x => T.root * Math.pow(2, T.scale[Math.min(x, L - 1)] / 12);
-  const fd = x => T.root * Math.pow(2, (T.scale[((x % L) + L) % L] + 12 * Math.floor(x / L)) / 12); // chord tones wrap up an octave
-  const leadK = { sine: "soft", triangle: "pluck", square: "brass", sawtooth: "brass" }[T.lead] || "pluck";
+  const f = x => T.root * Math.pow(2, T.scale[Math.min(x, T.scale.length - 1)] / 12);
   const pat = s % 32 >= 16 ? T.patB : T.pat, n = pat[s % 16];
-  if (n >= 0) inst(leadK, f(n), T.step * 1.7, T.vol * (leadK === "brass" ? 1.9 : leadK === "soft" ? 1.3 : 1.5), out);
-  const b = T.bass[(s / 8 | 0) % T.bass.length];
-  if (s % 8 === 0) { inst("bass", fd(b) / 2, T.step * 7, 0.075, out); inst("pad", [fd(b), fd(b + 2), fd(b + 4)], T.step * 8, 0.016, out); }
-  else if (T.perc && s % 4 === 2) inst("bass", fd(b) / 2, T.step * 1.6, 0.05, out);
-  // a soft arpeggio walks the chord, so every tune keeps moving
-  if (s % 2 === 1) inst(T.sparkle ? "bell" : "pluck", fd([b, b + 2, b + 4, b + 7][(s >> 1) % 4]), T.step * 1.3, T.sparkle ? 0.01 : 0.013, out);
+  if (n >= 0) tone(f(n), T.step * 1.5, T.lead, T.vol * mv, 0, 0, out);
+  if (s % 8 === 0) tone(f(T.bass[(s / 8) % T.bass.length | 0]) / 2, T.step * 7, T.bassWave, (T.bassWave === "sine" ? 0.05 : 0.03) * mv, 0, 0, out);
   const pc = T.perc && T.perc[s % 8];
-  if (pc === 1) inst("kick", 0, 0, 0.17, out); else if (pc === 2) inst("hat", 0, 0, 0.025, out);
-  if (T.perc && (s % 16 === 4 || s % 16 === 12)) inst("snare", 0, 0, 0.05, out);
-  if (T.sparkle && s % 16 === 6) inst("bell", f(L - 1) * 2, 1.4, 0.016, out);
+  if (pc === 1) tone(70, 0.14, "sine", 0.07 * mv, 40, 0, out);
+  else if (pc === 2) tone(3200, 0.025, "square", 0.006 * mv, 0, 0, out);
+  if (T.sparkle && s % 16 === 6) tone(f(T.scale.length - 1) * 2, 0.6, "sine", 0.012 * mv, 0, 0, out);
   P.step++;
 }
 function musicTick(dt) {
@@ -5853,7 +5850,7 @@ function showStore() {
 const SHOP_TABS = [["mount", "Steeds"], ["coat", "Coats"], ["weapon", "Weapons"], ["head", "Head"], ["body", "Body"], ["hands", "Hands"], ["feet", "Feet"], ["use", "Potions"], ["dye", "Dyes"], ["recipe", "Patterns"], ["sell", "Sell"], ["forge", "Forge"]];
 const shopCat = id => ITEMS[id].slot || (ITEMS[id].scroll ? "recipe" : ITEMS[id].dye ? "dye" : ITEMS[id].mount ? "mount" : ITEMS[id].coat ? "coat" : "use");
 let shopTab = {};
-const GAME_VER = 146; // shown in the Bag so Lee can tell which version the phone has
+const GAME_VER = 147; // shown in the Bag so Lee can tell which version the phone has
 // Sell all (Lee): every spare gear piece in the bag; never worn gear, quest items, materials or blueprints
 let sellAllAsk = false;
 const sellGear = () => Object.entries(player.bag).filter(([id, c]) => c > 0 && ITEMS[id].slot && !ITEMS[id].quest && !questKeeps(id));
